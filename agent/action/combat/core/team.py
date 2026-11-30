@@ -134,27 +134,37 @@ def roster_from_role_selection(
 
 
 def publish_team_roster(
-    context: Context, roster: dict[str, str], *, role_names: dict[str, str] | None = None,
+    context: Context,
+    roster: dict[str, str],
+    *,
+    role_names: dict[str, str] | None = None,
+    current: str | None = None,
 ) -> None:
-    """RoleSelection 完成后写入 Pipeline attach，供战斗内读取。"""
+    """写入战斗色位，实名编队可一并声明已经确认的首发。"""
     attach: dict[str, Any] = {color: str(roster.get(color, "")).strip() for color in TEAM_COLORS}
-    # A later publication without confirmed names must not retain older names,
-    # including when the new team happens to use the same strategy classes.
+    # Context overrides merge attach keys. Replacing the roster invalidates any
+    # name or starter claim the new publication did not repeat.
+    previous = (context.get_node_data(TEAM_ROSTER_NODE) or {}).get("attach")
+    previous = previous if isinstance(previous, dict) else {}
     if role_names is not None:
         attach["role_names"] = dict(role_names)
-    else:
-        current = (context.get_node_data(TEAM_ROSTER_NODE) or {}).get("attach")
-        if isinstance(current, dict) and "role_names" in current:
-            attach["role_names"] = {}
+    elif "role_names" in previous:
+        attach["role_names"] = {}
+    if current is not None:
+        attach["current"] = current
+    elif "current" in previous:
+        attach["current"] = ""
     context.override_pipeline({TEAM_ROSTER_NODE: {"attach": attach}})
     #logger.info("写入 %s: %s", TEAM_ROSTER_NODE, attach)
 
 
-def load_team_roster_from_context(context: Context) -> dict[str, str] | None:
+def load_team_roster_from_context(
+    context: Context, *, include_current: bool = False,
+) -> dict[str, str] | None:
     """
     从 Pipeline 节点读取战前色位。
 
-    attach 缺失或 R/B/Y 全空 → None（视为单人队、无轮切）。
+    未声明首发且没有任何占用色位时返回 None。选择读取首发时，保留声明供入口校验。
     """
     node = context.get_node_data(TEAM_ROSTER_NODE) or {}
     attach = node.get("attach")
@@ -164,6 +174,8 @@ def load_team_roster_from_context(context: Context) -> dict[str, str] | None:
     roster = {
         color: str(attach.get(color, "")).strip() for color in TEAM_COLORS
     }
+    if include_current and attach.get("current", "") != "":
+        roster["current"] = str(attach["current"])
     if not any(roster.values()):
         return None
     return roster
@@ -201,6 +213,8 @@ class TeamSnapshot:
     B: str
     Y: str
     current: str
+    # Only the entry provider sets this after same-frame HUD verification.
+    entry_verified: bool = False
 
     def cls_at(self, color: str) -> str:
         key = color.upper()

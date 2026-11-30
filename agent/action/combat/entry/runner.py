@@ -32,6 +32,7 @@ from maa.custom_action import CustomAction
 from action.combat.core.provider import (
     CombatCheck,
     CombatExitPolicyError,
+    ExplicitTeamEntryError,
     Roguelike3IdentityError,
     roguelike3_identity_required,
 )
@@ -87,7 +88,7 @@ class CombatRunner(CustomAction):
             if combat is None:
                 self._record_preflight_outcome("r3_identity_policy_invalid", "REJECTED", type(exc).__name__)
             return CustomAction.RunResult(success=False)
-        except (InverseCrownProfileError, InverseCrownUnavailable) as exc:
+        except (ExplicitTeamEntryError, InverseCrownProfileError, InverseCrownUnavailable) as exc:
             if combat is None:
                 self._record_preflight_outcome(
                     "profile_invalid" if isinstance(exc, InverseCrownProfileError) else exc.reason,

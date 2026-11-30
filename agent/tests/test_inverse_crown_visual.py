@@ -18,7 +18,7 @@ from action.combat.core.provider import CombatCheck
 from action.combat.core.session import CombatTask
 from action.combat.input_control import CombatInputError, CombatInputScope
 from action.combat.roles import inverse_crown as module
-from test_support.device_evidence import evidence_path
+from test_support.device_evidence import EVIDENCE_DIR, evidence_path
 from test_support.fakes import FakeBestResult, FakeClock, FakeContext, FakeController, FakeRecognitionResult
 
 
@@ -244,21 +244,21 @@ def test_appearance_only_signal_consumer_does_not_issue_down(calibrated):
 
 PHASE_FIXTURES = Path(__file__).parent / "fixtures" / "inverse_crown_phase_shape"
 PHASE_SAMPLES = json.loads((PHASE_FIXTURES / "manifest.json").read_text("utf-8"))["samples"]
+PHASE_REFRESH_SAMPLES = json.loads((PHASE_FIXTURES / "refresh-20261129.json").read_text("utf-8"))["samples"]
 
 
-def phase_roi(name):
-    sample = next(item for item in PHASE_SAMPLES if item["file"] == name + ".png")
-    raw = evidence_path("inverse_crown_phase_shape", sample["file"]).read_bytes()
+def apply_phase_sample(image, sample, group):
+    raw = evidence_path(group, sample["file"]).read_bytes()
     assert hashlib.sha256(raw).hexdigest() == sample["fixture_sha256"]
     roi = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-    assert roi.shape == (sample["roi"][3], sample["roi"][2], 3)
+    x, y, width, height = sample["roi"]
+    assert roi.shape == (height, width, 3)
     assert hashlib.sha256(roi.tobytes()).hexdigest() == sample["fixture_bgr_sha256"]
-    return roi
+    image[y:y + height, x:x + width] = roi
 
 
 @pytest.fixture
-def phase_calibrated(calibrated):
-    """Real core pixels in a synthetic canvas/HP/Context, not a live frame."""
+def phase_geometry(calibrated):
     case = calibrated
     payload = {"schema": 1, "screen_size": [1280, 720], "source_frame_sha256": "b" * 64,
                "nodes": {"检查血量": [70, 15, 140, 29], "检查逆冕能量空": [76, 62, 213, 3]}}
@@ -268,14 +268,29 @@ def phase_calibrated(calibrated):
         case.context.node_data[name]["recognition"]["param"]["roi"] = roi
     case.geometry = replace(case.geometry, resource_roi=(76, 62, 213, 3))
     case.image[:] = appearance_frame(case.geometry)
-    case.image[619:638, 539:605] = phase_roi("a7_smooth_long")
     return case
 
 
-@pytest.mark.parametrize("sample", PHASE_SAMPLES, ids=lambda sample: sample["file"])
-def test_real_core_roi_candidates_preserve_unknown_negatives(phase_calibrated, sample):
-    case = phase_calibrated
-    case.image[619:638, 539:605] = phase_roi(Path(sample["file"]).stem)
+@pytest.fixture
+def phase_calibrated(phase_geometry):
+    """Seed the synthetic Context with a verified positive hilt crop."""
+    group = "inverse_crown_phase_shape"
+    sample = next(item for item in PHASE_SAMPLES if item["file"] == "a7_smooth_long.png")
+    if not (EVIDENCE_DIR / group / sample["file"]).is_file():
+        group = "inverse_crown_phase_shape_refresh"
+        sample = next(item for item in PHASE_REFRESH_SAMPLES if item["candidate_signal"] == "yes")
+    apply_phase_sample(phase_geometry.image, sample, group)
+    return phase_geometry
+
+
+@pytest.mark.parametrize("sample,group", [
+    pytest.param(sample, "inverse_crown_phase_shape", id=sample["file"]) for sample in PHASE_SAMPLES
+] + [
+    pytest.param(sample, "inverse_crown_phase_shape_refresh", id=sample["file"]) for sample in PHASE_REFRESH_SAMPLES
+])
+def test_real_core_roi_candidates_preserve_unknown_negatives(phase_geometry, sample, group):
+    case = phase_geometry
+    apply_phase_sample(case.image, sample, group)
     case.role._enter_stationary("special_hold")
     before = case.image.copy()
     snapshot = case.role._observe_stationary(case.image)
@@ -388,31 +403,37 @@ def test_phase_change_during_existing_geometry_read_discards_shape(phase_calibra
 
 READY_FIXTURES = Path(__file__).parent / "fixtures" / "inverse_crown_ready"
 READY_SAMPLES = json.loads((READY_FIXTURES / "manifest.json").read_text("utf-8"))["samples"]
+READY_REFRESH_SAMPLES = json.loads((READY_FIXTURES / "refresh-20261129.json").read_text("utf-8"))["samples"]
 
 
-def apply_ready_sample(case, sample):
+def apply_ready_sample(image, sample, group="inverse_crown_ready"):
     """Retain real bar/ring pixels on the existing synthetic Context canvas."""
     for crop in sample["crops"]:
-        raw = evidence_path("inverse_crown_ready", crop["file"]).read_bytes()
+        raw = evidence_path(group, crop["file"]).read_bytes()
         assert hashlib.sha256(raw).hexdigest() == crop["sha256"]
         pixels = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
         x, y, width, height = crop["roi"]
         assert pixels.shape == (height, width, 3)
         assert hashlib.sha256(pixels.tobytes()).hexdigest() == crop["bgr_sha256"]
-        case.image[y:y + height, x:x + width] = pixels
+        image[y:y + height, x:x + width] = pixels
 
 
 @pytest.fixture
-def ready_calibrated(phase_calibrated):
-    case = phase_calibrated
-    apply_ready_sample(case, next(sample for sample in READY_SAMPLES if sample["name"] == "full_clear_hud"))
+def ready_calibrated(phase_geometry):
+    case = phase_geometry
+    group = "inverse_crown_ready"
+    sample = next(item for item in READY_SAMPLES if item["name"] == "full_clear_hud")
+    if not all((EVIDENCE_DIR / group / crop["file"]).is_file() for crop in sample["crops"]):
+        group = "inverse_crown_ready_refresh"
+        sample = next(item for item in READY_REFRESH_SAMPLES if item["name"] == "full-blue")
+    apply_ready_sample(case.image, sample, group)
     return case
 
 
 @pytest.mark.parametrize("sample", READY_SAMPLES, ids=lambda sample: sample["name"])
-def test_real_ready_pair_keeps_partial_or_obstructed_samples_unknown(phase_calibrated, sample):
-    case = phase_calibrated
-    apply_ready_sample(case, sample)
+def test_real_ready_pair_keeps_partial_or_obstructed_samples_unknown(phase_geometry, sample):
+    case = phase_geometry
+    apply_ready_sample(case.image, sample)
     before = case.image.copy()
     snapshot = case.role._observe_stationary(case.image)
     assert snapshot.resource_appearance == sample["resource_appearance"]
@@ -508,6 +529,15 @@ SLASH_FIXTURES = Path(__file__).parent / "fixtures" / "inverse_crown_slash"
 SLASH_SAMPLES = json.loads((SLASH_FIXTURES / "manifest.json").read_text(encoding="utf-8"))["samples"]
 SLASH_GEOM = module._StationaryVisualGeometry(
     (1280, 720), (76, 62, 213, 3), (942, 594, 124, 126), (1004, 657), (493, 602, 294, 50))
+
+
+@pytest.mark.parametrize("sample", READY_REFRESH_SAMPLES, ids=lambda sample: sample["name"])
+def test_current_device_bar_and_ring_on_lossless_crops(sample):
+    image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    apply_ready_sample(image, sample, "inverse_crown_ready_refresh")
+
+    assert module._stationary_resource_appearance(image, SLASH_GEOM) == sample["resource_appearance"]
+    assert module._stationary_skill_blue_ring(image, SLASH_GEOM).value == sample["skill_blue_ring"]
 
 
 def slash_frame(name):

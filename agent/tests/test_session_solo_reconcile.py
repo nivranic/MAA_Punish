@@ -150,3 +150,20 @@ class TestSoloFieldRosterReconcile:
         assert role is not None
         assert role.cls_name == "GeneralFight"
         assert combat.current_role_name == "回音"
+
+    def test_load_team_keeps_verified_explicit_starter_without_attack_probe(self, monkeypatch):
+        snapshot = TeamSnapshot(R="Limpidity", B="InverseCrown", Y="", current="B", entry_verified=True)
+        combat = CombatTask(FakeContext(), _FixedTeamCheck(snapshot))
+        combat.current_role_name = "逆冕"
+
+        def reject_second_probe(*args, **kwargs):
+            raise AssertionError("verified entry must not repeat the normal attack probe")
+
+        monkeypatch.setattr(combat, "_correct_role_from_field", reject_second_probe)
+        monkeypatch.setattr(combat, "_capture_frame", reject_second_probe)
+
+        assert combat.load_team() is True
+        assert combat.team.current == "B"
+        assert combat.get_current_role().cls_name == "InverseCrown"
+        assert combat.roles["R"].cls_name == "Limpidity"
+        assert combat.current_role_name == "逆冕"

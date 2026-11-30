@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 from maa.define import OCRResult
 
 from action.combat.capture import capture_frame
+from action.combat.config.LoadSetting import ROLE_ACTIONS
 from action.combat.core.role import resolve_cls_label
 from action.combat.core.role_detect import detect_current_role
 from action.combat.core.switch import (
@@ -48,10 +49,12 @@ from action.combat.core.team import (
     TeamSnapshot,
     entry_qte_bench_colors,
     format_team_snapshot_line,
+    load_confirmed_role_names,
     load_team_roster_from_context,
     roster_from_entry_qte,
     should_infer_team_size_from_qte,
 )
+from action.combat.qte_release import recognize_release_qte
 
 if TYPE_CHECKING:
     from maa.context import Context
@@ -77,6 +80,27 @@ class Roguelike3IdentityError(RuntimeError):
 
 class CombatExitPolicyError(ValueError):
     """The current task supplied an invalid recognition-only exit list."""
+
+
+class ExplicitTeamEntryError(RuntimeError):
+    """A declared battle roster could not authorize entry."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(reason)
+
+
+def parse_explicit_entry_roster(
+    context: Context, published: dict[str, str] | None,
+) -> tuple[TeamSnapshot, str] | None:
+    """Validate the roster without observing or interacting with the game."""
+    if not published or "current" not in published:
+        return None
+    snapshot = None if should_infer_team_size_from_qte(published) else TeamSnapshot.from_dict(published)
+    role_names = load_confirmed_role_names(context, published) if snapshot is not None else None
+    if snapshot is None or role_names is None:
+        raise ExplicitTeamEntryError("explicit_entry_roster_invalid")
+    return snapshot, role_names[snapshot.current]
 
 
 def roguelike3_identity_required(node_data: dict | None) -> bool:
@@ -323,12 +347,7 @@ class BaseCombatCheck(ABC):
             raise Roguelike3IdentityError("r3_field_identity_unknown")
 
     def detect_team(self, context: Context, combat: CombatTask) -> TeamSnapshot | None:
-        """
-        进战识别：场上第一人固定为红位。
-
-        先看选人名单：但凡有一个专属战斗逻辑，直接采用该名单。
-        名单全是通用作战（或没有名单）时，先识别场上角色，再按黄/蓝 QTE 判断人数。
-        """
+        """识别进战时的队伍与当前色位。"""
         return None
 
     def detect_qte_colors(self, context: Context, combat: CombatTask) -> list[str]:
@@ -389,15 +408,66 @@ class CombatCheck(BaseCombatCheck):
         result = context.run_recognition("返回主菜单", image)
         return bool(result and result.hit)
 
+    def _verify_explicit_team_on_frame(
+        self, context: Context, combat: CombatTask, snapshot: TeamSnapshot, role_name: str,
+    ) -> bool:
+        """核对实名首发和后排色位，仅使用同一帧与识别节点。"""
+        if context.tasker.stopping:
+            return False
+        image = self._get_frame(context, combat)
+        if getattr(combat, "_loading_entry_team", False) and combat._entry_exit_on_current_frame():
+            return False
+        if context.tasker.stopping:
+            return False
+        if image is None:
+            raise ExplicitTeamEntryError("explicit_entry_hud_unconfirmed")
+
+        expected_name = str(ROLE_ACTIONS[role_name].get("name") or role_name)
+        expected_cls = snapshot.current_cls()
+        actual_name, actual_cls = detect_current_role(context, image, on_tick=None)
+        if context.tasker.stopping:
+            return False
+        if (actual_name, actual_cls) != (expected_name, expected_cls):
+            logger.warning(
+                "显式首发与场上角色不符: 色位=%s 预期=%s/%s 实际=%s/%s",
+                snapshot.current, expected_name, expected_cls, actual_name, actual_cls,
+            )
+            raise ExplicitTeamEntryError("explicit_entry_hud_unconfirmed")
+
+        visible = set(detect_visible_team_colors(context, image))
+        for color in TEAM_COLORS:
+            if color not in visible and recognize_release_qte(context, color, image) is not None:
+                visible.add(color)
+        if context.tasker.stopping:
+            return False
+        expected = set(snapshot.other_filled_colors())
+        if visible != expected:
+            logger.warning(
+                "显式队伍的后排色位与本帧不符: 预期=%s 实际=%s",
+                sorted(expected), sorted(visible),
+            )
+            raise ExplicitTeamEntryError("explicit_entry_hud_unconfirmed")
+        return True
+
     def detect_team(self, context: Context, combat: CombatTask) -> TeamSnapshot | None:
         """
-        进战识别：场上第一人固定为红位。
+        进战实名编队可指定首发；既有选人名单默认首发红位。
 
-        先看选人名单：但凡有一个专属战斗逻辑，直接采用该名单。
-        名单全是通用作战（或没有名单）时，先识别场上角色，再截一帧看黄/蓝 QTE 定人数。
+        有专属战斗逻辑时采用选人名单。无实名首发且名单全是通用作战（或无名单）时，
+        先识别场上角色，再截一帧看黄/蓝 QTE 定人数。
         """
-        published = load_team_roster_from_context(context)
         r3_identity = getattr(combat, "roguelike3_identity_required", False)
+        published = load_team_roster_from_context(context, include_current=not r3_identity)
+        explicit_entry = parse_explicit_entry_roster(context, published)
+        if explicit_entry is not None:
+            snapshot, role_name = explicit_entry
+            if not self._verify_explicit_team_on_frame(context, combat, snapshot, role_name):
+                return None
+            snapshot.entry_verified = True
+            combat.current_role_name = role_name
+            logger.info(format_team_snapshot_line(snapshot))
+            return snapshot
+
         use_published = not should_infer_team_size_from_qte(published)
         if use_published and not r3_identity:
             snapshot = TeamSnapshot.from_dict({**(published or {}), "current": "R"})

@@ -139,6 +139,12 @@ class TestTeamSnapshot:
     def test_from_dict_missing_field_returns_none(self):
         assert TeamSnapshot.from_dict({"R": "InverseCrown", "B": "", "Y": ""}) is None
 
+    def test_from_dict_cannot_claim_entry_verification(self):
+        snapshot = TeamSnapshot.from_dict(
+            {"R": "Limpidity", "B": "InverseCrown", "Y": "", "current": "B", "entry_verified": True}
+        )
+        assert snapshot is not None and not snapshot.entry_verified
+
     def test_from_dict_invalid_current_returns_none(self):
         assert (
             TeamSnapshot.from_dict(
@@ -179,6 +185,25 @@ class TestTeamRosterContext:
 
         assert context.pipeline_overrides == [{TEAM_ROSTER_NODE: {"attach": roster}}]
         assert load_team_roster_from_context(context) == roster
+
+    def test_legacy_republication_clears_an_explicit_current(self):
+        class MergingContext(FakeContext):
+            def override_pipeline(self, patch):
+                attach = self.node_data.get(TEAM_ROSTER_NODE, {}).get("attach", {})
+                merged = {**attach, **patch[TEAM_ROSTER_NODE]["attach"]}
+                super().override_pipeline({TEAM_ROSTER_NODE: {"attach": merged}})
+
+        context = MergingContext()
+        roster = {"R": "Limpidity", "B": "InverseCrown", "Y": ""}
+        names = {"R": "丽芙·霁梦", "B": "露西亚·逆冕", "Y": ""}
+        publish_team_roster(context, roster, role_names=names, current="B")
+        assert context.get_node_data(TEAM_ROSTER_NODE)["attach"]["current"] == "B"
+        assert load_team_roster_from_context(context) == roster
+
+        publish_team_roster(context, roster, role_names=names)
+
+        assert context.get_node_data(TEAM_ROSTER_NODE)["attach"]["current"] == ""
+        assert load_team_roster_from_context(context, include_current=True) == roster
 
     def test_load_returns_none_when_attach_missing(self):
         context = FakeContext()

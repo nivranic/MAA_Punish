@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 from action.combat.capture import capture_frame
 from action.combat.core.role_detect import is_cls_on_field, is_switch_arrived
+from action.combat.core.team import GENERIC_CLS_NAME, TEAM_COLORS, TeamSnapshot
 from action.combat.timing import active_delay
 from action.combat.reactive_dodge import auto_dodge
 
@@ -167,6 +168,22 @@ def click_qte_by_color(
     return True
 
 
+def _generic_bench_after_switch(
+    context: Context, image: Any, team: TeamSnapshot | None, target: str,
+) -> set[str] | None:
+    if team is None or target not in TEAM_COLORS:
+        return None
+    current = team.current.upper()
+    if current not in TEAM_COLORS or current == target:
+        return None
+    if any(team.cls_at(color) != GENERIC_CLS_NAME for color in TEAM_COLORS):
+        return None
+    colors = set(TEAM_COLORS)
+    if set(detect_visible_team_colors(context, image)) != colors - {current}:
+        return None
+    return colors - {target}
+
+
 def attempt_switch_to_color(
     context: Context,
     color: str,
@@ -181,7 +198,7 @@ def attempt_switch_to_color(
     """
     切人：首次截屏须识别到目标 QTE，之后盲发「攻击 + 换人」直到成功或超时。
 
-    循环内不再重复识别 QTE 位置；仅截屏验证是否已切到目标角色。
+    循环内沿用首次识别的触点。普通三人通用队可用切前、切后的完整场外色位确认换人。
     """
     target = color.upper()
     # R03 publishes confirmed strategies. A dedicated attacker still on field
@@ -189,6 +206,14 @@ def attempt_switch_to_color(
     arrival_kwargs = {"strict": True} if (
         combat is not None and combat.roguelike3_identity_required
     ) else {}
+
+    def blocked() -> bool:
+        return (
+            context.tasker.stopping
+            or (should_stop is not None and should_stop())
+            or (combat is not None and combat.is_observation_protected())
+        )
+
     deadline = time.monotonic() + verify_timeout
     logger.debug(
         "切人尝试: 色位=%s cls=%s 超时=%.1fs",
@@ -209,39 +234,45 @@ def attempt_switch_to_color(
 
     qte_x, qte_y = _box_center(qte_result.best_result.box)  # type: ignore[attr-defined]
     logger.debug("切人 QTE 已识别: 色位=%s 坐标=(%s, %s)", target, qte_x, qte_y)
+    expected_bench = None
+    if target_cls == GENERIC_CLS_NAME and not arrival_kwargs and getattr(combat, "input_scope", None) is None:
+        expected_bench = _generic_bench_after_switch(context, image, getattr(combat, "team", None), target)
 
     while time.monotonic() < deadline:
-        if (
-            context.tasker.stopping
-            or (should_stop is not None and should_stop())
-            or (combat is not None and combat.is_observation_protected())
-        ):
+        if blocked():
             return False
 
         if attacker_callback is not None:
             attacker_callback()
-        if (
-            context.tasker.stopping
-            or (should_stop is not None and should_stop())
-            or (combat is not None and combat.is_observation_protected())
-        ):
+        if blocked():
             return False
         warning_image = capture_frame(context, combat)
         auto_dodge(context, warning_image, combat=combat, logger=logger)
-        if (
-            context.tasker.stopping
-            or (should_stop is not None and should_stop())
-            or (combat is not None and combat.is_observation_protected())
-        ):
+        if blocked():
             return False
         if time.monotonic() >= deadline:
             break
-        context.tasker.controller.post_click(qte_x, qte_y).wait()
+        click = context.tasker.controller.post_click(qte_x, qte_y)
+        click.wait()
 
         image = capture_frame(context, combat)
         if is_switch_arrived(context, image, target_cls, **arrival_kwargs):
             logger.debug("切人到位: %s (%s)", target, target_cls)
             return True
+        if (
+            expected_bench and click.succeeded
+            and set(detect_visible_team_colors(context, image)) == expected_bench
+        ):
+            if blocked() or time.monotonic() >= deadline:
+                return False
+            confirmation = capture_frame(context, combat)
+            if (
+                set(detect_visible_team_colors(context, confirmation)) == expected_bench
+                and not blocked()
+                and time.monotonic() < deadline
+            ):
+                logger.debug("切人到位: %s (%s)，连续两帧场外色位 %s", target, target_cls, sorted(expected_bench))
+                return True
 
         remaining = deadline - time.monotonic()
         if remaining <= 0:

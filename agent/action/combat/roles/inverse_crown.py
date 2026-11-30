@@ -41,7 +41,7 @@ import numpy as np
 from action.combat.core.role import BaseRole
 from action.combat.core.provider import HpObservation
 from action.combat.config.inverse_crown_profile import InverseCrownUnavailable
-from action.combat.input_control import CombatInputError
+from action.combat.input_control import CombatHoldStartTimeout, CombatInputError, CombatTapStartTimeout
 from action.combat.input_control import primary_input_position
 from action.basics.InterfaceZone import roi_zone_controller as roi_zones
 from action.basics.InterfaceZone.hud_roi_calibration import hud_overrides_from_cache
@@ -76,6 +76,10 @@ _STATIONARY_BUDGETS = {
     "ultimate_finish": 10.0,
 }
 _SNAPSHOT_MAX_AGE = 1.0  # Host acquisition-completion age, not device frame age.
+
+
+class _StationarySnapshotExpired(CombatInputError):
+    """A correctly bound observation aged out before input."""
 
 
 def _stationary_special_color(image, node) -> str:
@@ -149,6 +153,11 @@ class _StationaryVisualGeometry:
     skill_roi: tuple[int, int, int, int]
     skill_center: tuple[int, int]
     core_roi: tuple[int, int, int, int] | None = None
+
+
+_SINGLE_ULTIMATE_GEOMETRY = _StationaryVisualGeometry(
+    (1280, 720), (76, 62, 213, 3), (942, 594, 124, 126), (1004, 657), (493, 602, 294, 50),
+)
 
 
 def _supported_visual_geometry(image, geometry) -> bool:
@@ -446,7 +455,8 @@ class InverseCrown(BaseRole):
             self.phase = "idle"
             self._phase_idle()
 
-    def _single_hold(self, node_name: str, seconds: float, *, start_deadline=None) -> None:
+    def _single_hold(self, node_name: str, seconds: float, *, start_deadline=None,
+                     should_stop=None) -> None:
         """Execute one bounded input, releasing through the existing scope.
 
         The elapsed interval completes the requested hold, not a claim about
@@ -470,6 +480,7 @@ class InverseCrown(BaseRole):
             observe=observe,
             start_deadline=start_deadline,
             minimum_hold=seconds,
+            should_stop=should_stop,
         )
         if completed is not True or scope.owned_contact is not None or scope.release_pending:
             raise CombatInputError("inverse_crown:single_hold_unconfirmed")
@@ -482,6 +493,76 @@ class InverseCrown(BaseRole):
     def _single_prepare(self) -> None:
         self.phase = "prepare"
         self._stationary_deadline = self.combat.input_scope.monotonic() + _SINGLE_PREPARE_TIMEOUT
+
+    def _single_ultimate(self, snapshot, *, should_stop=None) -> None:
+        scope = self.combat.input_scope
+        self.phase = "ultimate_charge"
+        self._single_hold(
+            "技能", _SINGLE_SKILL_HOLD_SECONDS,
+            start_deadline=min(
+                snapshot.captured_at + _SNAPSHOT_MAX_AGE, self._stationary_deadline,
+            ),
+            should_stop=should_stop,
+        )
+        self.phase = "ultimate_finish"
+        self._stationary_deadline = scope.monotonic() + _SINGLE_FINISH_TIMEOUT
+
+    def _try_single_dispatch_ultimate(self, scope) -> bool:
+        combat = self.combat
+        context, image, metadata = combat.context, combat.frame, scope.frame_metadata
+        if (
+            image is None or image is not combat.dispatch_frame
+            or metadata is None or metadata is not scope.last_frame_metadata
+            or metadata.generation != scope.generation
+            or metadata.sequence <= self._stationary_last_sequence
+            or not 0 <= scope.monotonic() - metadata.captured_at < _SNAPSHOT_MAX_AGE
+            or scope.owned_contact is not None or scope.release_pending
+            or scope.capture_in_flight or scope.pending_capture is not None
+        ):
+            return False
+        # Cheap pixel filtering limits the extra OCR and live layout readback
+        # to frames that could satisfy the complete skill gate.
+        geometry = _SINGLE_ULTIMATE_GEOMETRY
+        if (
+            _stationary_resource_appearance(image, geometry) != "full"
+            or _stationary_skill_blue_ring(image, geometry) is not _Signal.YES
+        ):
+            return False
+
+        def check_start_binding():
+            if scope.owned_contact is None and (
+                combat.input_scope is not scope or combat.context is not context
+                or scope.context is not context or combat.frame is not image
+                or combat.dispatch_frame is not image or scope.frame_metadata is not metadata
+                or scope.last_frame_metadata is not metadata
+                or scope.release_pending or scope.capture_in_flight or scope.pending_capture is not None
+            ):
+                raise CombatInputError("inverse_crown:dispatch_frame_replaced")
+            return False
+
+        try:
+            snapshot = self._observe_stationary(image, dispatch_candidate=True)
+        except _StationarySnapshotExpired:
+            check_start_binding()
+            return False
+        check_start_binding()
+        self._check_stationary_budget()
+        if snapshot is None or snapshot.ultimate_ready is not _Signal.YES:
+            return False
+        try:
+            self._single_ultimate(snapshot, should_stop=check_start_binding)
+        except CombatHoldStartTimeout as exc:
+            if exc.checked_at >= self._stationary_deadline:
+                raise
+            # The start check has proved no native Down was posted.
+            check_start_binding()
+            self.phase = "prepare"
+            return False
+        self.action.logger.info(
+            "inverse_crown_single ultimate_start_source=dispatch sequence=%d",
+            snapshot.sequence,
+        )
+        return True
 
     def _perform_single(self) -> None:
         """Single-target standing cycle using the confirmed input sequence.
@@ -503,8 +584,10 @@ class InverseCrown(BaseRole):
             if self._settlement_pending:
                 raise CombatInputError("inverse_crown:unfinished_single_settlement")
             self._check_stationary_budget()
-            # Identity recognition can use most of a frame's age budget.
-            # Capture once at the decision point, before observing HP and HUD.
+            if self.phase == "prepare" and self._try_single_dispatch_ultimate(scope):
+                return
+            # Most frames still need a dedicated capture at the decision point.
+            self._check_stationary_budget()
             scope.capture_frame()
             snapshot = self._observe_stationary(
                 self.combat.frame, allow_missing_hp=True,
@@ -524,16 +607,7 @@ class InverseCrown(BaseRole):
                     self._single_prepare()
                 return
             if snapshot.ultimate_ready is _Signal.YES:
-                self.phase = "ultimate_charge"
-                self._single_hold(
-                    "技能", _SINGLE_SKILL_HOLD_SECONDS,
-                    start_deadline=min(
-                        snapshot.captured_at + _SNAPSHOT_MAX_AGE,
-                        self._stationary_deadline,
-                    ),
-                )
-                self.phase = "ultimate_finish"
-                self._stationary_deadline = scope.monotonic() + _SINGLE_FINISH_TIMEOUT
+                self._single_ultimate(snapshot)
                 return
             special = self.action.check_status(_SPECIAL_BALL_NODE, image=self.combat.frame)
             self._validate_stationary_snapshot(snapshot, retained=True)
@@ -557,7 +631,7 @@ class InverseCrown(BaseRole):
                 return
             # No usable special or ultimate yet. Ordinary attacks replenish
             # blade resource without consuming a teammate's switch/QTE button.
-            self._rebuild_stationary_resource(snapshot)
+            self._rebuild_stationary_resource(snapshot, defer_expired=True)
         except BaseException as exc:
             failed_phase = self.phase
             self.phase = "recover"
@@ -596,9 +670,7 @@ class InverseCrown(BaseRole):
             and self.inverse_crown_profile.enabled
             and self.inverse_crown_profile.scene == "single"
             and resource_appearance == "full" and skill_blue_ring is _Signal.YES
-            and geometry.resource_roi == (76, 62, 213, 3)
-            and geometry.skill_roi == (942, 594, 124, 126)
-            and geometry.core_roi == (493, 602, 294, 50)
+            and geometry == _SINGLE_ULTIMATE_GEOMETRY
         ):
             ultimate_ready = _Signal.YES
         slash_phase = _stationary_slash_phase(image, geometry)
@@ -681,7 +753,7 @@ class InverseCrown(BaseRole):
         except Exception:
             return None
 
-    def _validate_stationary_snapshot(self, snapshot, *, retained=False):
+    def _validate_stationary_snapshot(self, snapshot, *, retained=False, defer_expired=False):
         scope = self.combat.input_scope
         scope.assert_active()
         metadata = scope.last_frame_metadata if retained else scope.frame_metadata
@@ -694,7 +766,6 @@ class InverseCrown(BaseRole):
             or (snapshot.generation, snapshot.sequence, snapshot.captured_at)
             != (metadata.generation, metadata.sequence, metadata.captured_at)
             or not math.isfinite(snapshot.captured_at)
-            or not 0 <= scope.monotonic() - snapshot.captured_at <= _SNAPSHOT_MAX_AGE
         ):
             raise CombatInputError("inverse_crown:invalid_or_expired_snapshot")
         if retained:
@@ -702,8 +773,14 @@ class InverseCrown(BaseRole):
                 raise CombatInputError("inverse_crown:handoff_snapshot_replaced")
         elif snapshot.sequence <= self._stationary_last_sequence:
             raise CombatInputError("inverse_crown:repeated_snapshot")
+        age = scope.monotonic() - snapshot.captured_at
+        if not 0 <= age <= _SNAPSHOT_MAX_AGE:
+            if defer_expired and math.isfinite(age) and age > _SNAPSHOT_MAX_AGE:
+                raise _StationarySnapshotExpired("inverse_crown:invalid_or_expired_snapshot")
+            raise CombatInputError("inverse_crown:invalid_or_expired_snapshot")
 
-    def _observe_stationary(self, image, *, allow_missing_hp=False) -> _StationarySignals | None:
+    def _observe_stationary(self, image, *, allow_missing_hp=False,
+                            dispatch_candidate=False) -> _StationarySignals | None:
         scope = self.combat.input_scope
         scope.assert_active()
         if image is None or image is not self.combat.frame or scope.frame_metadata is None:
@@ -717,6 +794,10 @@ class InverseCrown(BaseRole):
             raise CombatInputError("inverse_crown:hp_frame_replaced")
         self._check_stationary_budget()
         if not hp.alive:
+            if dispatch_candidate:
+                # A frame that has not authorized input can yield to the
+                # ordinary fresh decision, which still requires strict HP.
+                return None
             # Effects and ultimate cinematics can hide the HP text. Only a
             # recognition miss permits this released-input wait; malformed HP
             # and recognition errors still fail. No input/consumption is inferred.
@@ -727,14 +808,20 @@ class InverseCrown(BaseRole):
         # the stage budget, became stale, or replaced this scope/frame binding.
         self._validate_stationary_snapshot(_StationarySignals(
             metadata.generation, metadata.sequence, metadata.captured_at, hp=hp,
-        ))
+        ), defer_expired=dispatch_candidate)
         snapshot = replace(self._read_stationary_signals(image), hp=hp)
         if self.combat.input_scope is not scope:
             raise CombatInputError("inverse_crown:observation_scope_replaced")
-        self._validate_stationary_snapshot(snapshot)
-        self._stationary_last_sequence = snapshot.sequence
+        self._validate_stationary_snapshot(snapshot, defer_expired=dispatch_candidate)
         if self.inverse_crown_profile.scene == "single" and snapshot.slash_phase is _Signal.YES:
+            if dispatch_candidate:
+                return None
+            self.action.logger.warning(
+                "inverse_crown_stationary guard=unexpected_slash_branch phase=%s sequence=%d",
+                self.phase, snapshot.sequence,
+            )
             raise CombatInputError("inverse_crown:unexpected_slash_branch")
+        self._stationary_last_sequence = snapshot.sequence
         return snapshot
 
     def _enter_stationary(self, phase):
@@ -745,6 +832,7 @@ class InverseCrown(BaseRole):
 
     def _check_stationary_budget(self):
         if self.combat.input_scope.monotonic() >= self._stationary_deadline:
+            self.action.logger.warning("inverse_crown_stationary guard=budget_exhausted phase=%s", self.phase)
             raise CombatInputError(f"inverse_crown:{self.phase}_budget_exhausted")
 
     def _hold_stationary(self, node_name, snapshot, completed, *, handoff=False):
@@ -802,7 +890,7 @@ class InverseCrown(BaseRole):
             raise CombatInputError("inverse_crown:release_not_confirmed")
         return latest
 
-    def _rebuild_stationary_resource(self, snapshot):
+    def _rebuild_stationary_resource(self, snapshot, *, defer_expired=False):
         """One ordinary attack; the next tick must supply a new observation."""
         combat = self.combat
         scope, context, image = combat.input_scope, combat.context, combat.frame
@@ -818,19 +906,44 @@ class InverseCrown(BaseRole):
             ):
                 raise CombatInputError("inverse_crown:rebuild_binding_changed")
             self._check_stationary_budget()
-            self._validate_stationary_snapshot(snapshot, retained=True)
+            if defer_expired:
+                if (scope.owned_contact is not None or scope.release_pending
+                        or scope.capture_in_flight or scope.pending_capture is not None):
+                    raise CombatInputError("inverse_crown:rebuild_input_pending")
+                self._validate_stationary_snapshot(snapshot, retained=True, defer_expired=True)
+            else:
+                self._validate_stationary_snapshot(snapshot, retained=True)
             return False
 
-        before_down()
-        if getattr(combat, "fresh_entry", None) is not None:
-            combat.fresh_entry.retire()
-        if self.action.tap_primary_input(
-            "攻击",
-            start_deadline=min(
-                snapshot.captured_at + _SNAPSHOT_MAX_AGE, self._stationary_deadline
-            ),
-            should_stop=before_down,
-        ) is not True:
+        try:
+            before_down()
+            if getattr(combat, "fresh_entry", None) is not None:
+                combat.fresh_entry.retire()
+            prepare_deadline = self._stationary_deadline
+            try:
+                completed = self.action.tap_primary_input(
+                    "攻击",
+                    start_deadline=min(snapshot.captured_at + _SNAPSHOT_MAX_AGE, prepare_deadline),
+                    should_stop=before_down,
+                    same_frame_hp=(metadata, snapshot.hp),
+                )
+            except CombatTapStartTimeout as exc:
+                if (
+                    defer_expired and exc.checked_at < prepare_deadline
+                    and exc.checked_at - snapshot.captured_at > _SNAPSHOT_MAX_AGE
+                ):
+                    # Revalidate ownership and stage without repeating the shared OCR.
+                    before_down()
+                raise
+        except _StationarySnapshotExpired:
+            # tap_semantic clears the current frame before posting Down.
+            if scope.frame_metadata is not metadata:
+                raise
+            self._check_stationary_budget()
+            scope.invalidate_frame()
+            self.action.logger.debug("inverse_crown_single resource tap deferred: decision frame expired before Down")
+            return
+        if completed is not True:
             raise CombatInputError("inverse_crown:resource_tap_not_completed")
         if combat.input_scope is not scope or scope.owned_contact is not None or scope.release_pending:
             raise CombatInputError("inverse_crown:resource_tap_release_unconfirmed")

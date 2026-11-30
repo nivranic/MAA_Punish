@@ -24,6 +24,22 @@ class CombatInputTimeout(CombatInputError):
     """A native job did not finish within the local wait budget."""
 
 
+class CombatTapStartTimeout(CombatInputTimeout):
+    """The final start check rejected a tap before any Down was posted."""
+
+    def __init__(self, checked_at: float):
+        super().__init__("点按开始期限已到")
+        self.checked_at = checked_at
+
+
+class CombatHoldStartTimeout(CombatInputTimeout):
+    """The final start check rejected a hold before any Down was posted."""
+
+    def __init__(self, checked_at: float):
+        super().__init__("持有开始期限已到")
+        self.checked_at = checked_at
+
+
 _PRIMARY_NODES = frozenset(
     ("攻击", "按下攻击", "技能", "长按1号球", *(f"消球{i}" for i in range(1, 9)))
 )
@@ -315,8 +331,10 @@ class CombatInputScope:
             require_idle()
             # This comparison must remain after the last SDK status query.
             # Repeating the observer here would add another unbounded call.
-            if start_deadline is not None and self.monotonic() >= start_deadline:
-                raise CombatInputTimeout("点按开始期限已到")
+            if start_deadline is not None:
+                checked_at = self.monotonic()
+                if checked_at >= start_deadline:
+                    raise CombatTapStartTimeout(checked_at)
         except BaseException:
             # A rejected start owns no Job. A later external controller getter
             # may replace this idle native handle before another attempt.
@@ -384,7 +402,7 @@ class CombatInputScope:
             require_idle()
             now = self.monotonic()
             if start_deadline is not None and now >= start_deadline:
-                raise CombatInputTimeout("持有开始期限已到")
+                raise CombatHoldStartTimeout(now)
         except BaseException:
             self.discard_idle_controller()
             raise

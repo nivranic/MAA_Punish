@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "scope": "Lossless 720p core pixels from two controlled wood training takes. The sampler selected the two positive shapes. Labels describe the visible hilt only and do not establish a combat phase or QTE outcome.",
+  "samples": [
+    {
+      "file": "observe-0062-smooth-hilt.png",
+      "candidate_signal": "yes",
+      "source_path": "debug/device-20261129-inverse-qte-observe-093220-605395/wood-qte-lossless/0062-abyss-shape.png",
+      "source_png_sha256": "f12c29ceaf55cc8058ba77ed4be1d8ce9168bb79c6a32c59b0f442b63807113b",
+      "source_screen_size": [
+        1280,
+        720
+      ],
+      "source_sequence": 62,
+      "roi": [
+        539,
+        619,
+        66,
+        19
+      ],
+      "fixture_sha256": "9c6b3d13e46f0572e4e4974eee20fca2e4a6914c65aafeec26795b4054019074",
+      "fixture_bgr_sha256": "efbd2376751a5300b629667ca9f1bae328f1fad8a24555b0f9123e347bd2d31a"
+    },
+    {
+      "file": "explicit-0077-smooth-hilt.png",
+      "candidate_signal": "yes",
+      "source_path": "debug/device-20261129-inverse-qte-explicit-110936-109895/wood-qte-lossless/0077-abyss-shape.png",
+      "source_png_sha256": "bad0757a70e539f8112f55357e9e2652976af8b0cdaa3674a33c929b6d80228f",
+      "source_screen_size": [
+        1280,
+        720
+      ],
+      "source_sequence": 77,
+      "roi": [
+        539,
+        619,
+        66,
+        19
+      ],
+      "fixture_sha256": "0ac502415b22a70ac9b47f7ab7c5a0deb65fec33aa41b02f59e744d7e959f38e",
+      "fixture_bgr_sha256": "1db7b5784837504f36e0caa345faed07ff3a4a7dff452263e07535d228aff187"
+    },
+    {
+      "file": "observe-0011-no-hilt.png",
+      "candidate_signal": "unknown",
+      "source_path": "debug/device-20261129-inverse-qte-observe-093220-605395/wood-qte-lossless/0011-empty.png",
+      "source_png_sha256": "5be6448c33f8628eedbb264811b948f0ba9f6aaf9a0e5feaeaaa7588a9646a2d",
+      "source_screen_size": [
+        1280,
+        720
+      ],
+      "source_sequence": 11,
+      "roi": [
+        539,
+        619,
+        66,
+        19
+      ],
+      "fixture_sha256": "ec2a27f3ad84429987cbafb09c53ab7c78d5176feb937215d2800102fa78dbe9",
+      "fixture_bgr_sha256": "3eeb8928b4fbfd027d8e8506f92949f9d18d030ce273c67482a59f1f6337015f"
+    }
+  ]
+}

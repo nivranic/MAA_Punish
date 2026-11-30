@@ -32,7 +32,7 @@ from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-from action.combat.capture import capture_frame
+from action.combat.capture import FrameMetadata, capture_frame
 from action.combat.input_control import CombatInputError
 from action.combat.config.inverse_crown_profile import (
     InverseCrownProfile,
@@ -40,8 +40,10 @@ from action.combat.config.inverse_crown_profile import (
 )
 from action.combat.core.provider import (
     BaseCombatCheck,
+    ExplicitTeamEntryError,
     HpObservation,
     Roguelike3IdentityError,
+    parse_explicit_entry_roster,
     require_roguelike3_field_identity,
 )
 from action.combat.core.role import BaseRole, SwitchPriority, resolve_cls_label
@@ -62,6 +64,7 @@ from action.combat.core.switch import (
 )
 from action.combat.core.team import (
     GENERIC_CLS_NAME, TEAM_COLORS, TeamSnapshot, load_confirmed_role_names,
+    load_team_roster_from_context,
 )
 from action.combat.timing import active_delay
 from action.combat.config.LoadSetting import ROLE_ACTIONS
@@ -210,6 +213,7 @@ class CombatTask:
 
         self._in_combat = False
         self.combat_ui_visible = False
+        self.dispatch_frame = None
         self.battle_state = "unknown"
         self.out_of_combat_reason = ""
         self.loop_count = 0
@@ -251,6 +255,12 @@ class CombatTask:
         self.logger.info("战斗会话启动，等待进入战斗...")
         try:
             self.ensure_strategy_ready()
+            if not self.roguelike3_identity_required:
+                published = load_team_roster_from_context(self.context, include_current=True)
+                explicit_entry = parse_explicit_entry_roster(self.context, published)
+                if (from_preparation and explicit_entry is not None
+                        and explicit_entry[0].current_cls() != "InverseCrown"):
+                    raise ExplicitTeamEntryError("explicit_preparation_requires_inverse_crown")
             if from_preparation:
                 from action.combat.core.fresh_entry import begin_from_preparation
 
@@ -282,14 +292,18 @@ class CombatTask:
                     self.out_of_combat_reason = "stopped"
                     break
 
-                self._capture_frame()
+                checked_frame = self._capture_frame()
                 exit_reason = self._check_combat_presence()
                 if exit_reason:
                     self.out_of_combat_reason = exit_reason
                     break
 
                 self._maybe_skip_in_combat_cutscene()
-                self.perform()
+                self.dispatch_frame = checked_frame
+                try:
+                    self.perform()
+                finally:
+                    self.dispatch_frame = None
 
                 if self.combat_check.combat_end_condition(self.context, self):
                     self.out_of_combat_reason = "combat_end_condition"
@@ -307,7 +321,7 @@ class CombatTask:
             self._callback_status = "REJECTED"
             self._exception_type = type(exc).__name__
             raise
-        except InverseCrownUnavailable as exc:
+        except (ExplicitTeamEntryError, InverseCrownUnavailable) as exc:
             self.out_of_combat_reason = exc.reason
             self._callback_status = "REJECTED"
             self._exception_type = type(exc).__name__
@@ -398,12 +412,9 @@ class CombatTask:
     _CUTSCENE_SKIP_COOLDOWN = 8.0
 
     def _maybe_skip_in_combat_cutscene(self) -> None:
-        """低频检测战斗内演出/对话的右下按钮并点击推进。
-
-        复用管线节点 矩阵循生_叙事右下按钮（右下按钮位 4+ 汉字正则 + 开枪/跳过
-        白名单，ROI [940,600,300,80] 不含战斗技能区文字）。识别失败静默返回——
-        战斗中该 ROI 无按钮文字是常态。
-        """
+        """低频检测矩阵循生战斗内的演出按钮并点击推进。"""
+        if not self.roguelike3_identity_required:
+            return
         now = time.monotonic()
         if now - getattr(self, "_cutscene_skip_at", 0.0) < self._CUTSCENE_SKIP_COOLDOWN:
             return
@@ -981,19 +992,25 @@ class CombatTask:
         for role in self.roles.values():
             role.reset_state()
 
-        image = self.frame
-        if image is None:
-            image = self._capture_frame()
-        cur = self.team.current.upper()
-        if self.roguelike3_identity_required:
-            # R03 入场校正：演出遮 HUD 的瞬时未知不在此判负，交由 tick 宽限兜底。
-            display_name = self._confirm_entry_field_identity(cur)
+        if snapshot.entry_verified:
+            if self.is_observation_protected():
+                self._require_field_identity(
+                    self.get_current_role(), self.current_role_name, snapshot.current_cls(),
+                )
         else:
-            display_name, _ = self._correct_role_from_field(
-                cur, self.team.cls_at(cur), image, solo=self.team.is_solo()
-            )
-        if display_name != "未知":
-            self.current_role_name = display_name
+            image = self.frame
+            if image is None:
+                image = self._capture_frame()
+            cur = snapshot.current.upper()
+            if self.roguelike3_identity_required:
+                # R03 入场校正：演出遮 HUD 的瞬时未知不在此判负，交由 tick 宽限兜底。
+                display_name = self._confirm_entry_field_identity(cur)
+            else:
+                display_name, _ = self._correct_role_from_field(
+                    cur, self.team.cls_at(cur), image, solo=self.team.is_solo()
+                )
+            if display_name != "未知":
+                self.current_role_name = display_name
 
         self.current_field_since = time.monotonic()
         return True
@@ -1410,7 +1427,7 @@ class CombatTask:
         """每轮循环截屏一次，供 in_combat / in_outer_interface 等复用。"""
         return capture_frame(self.context, self)
 
-    def _check_combat_presence(self) -> str:
+    def _check_combat_presence(self, *, current_hp: int | None = None) -> str:
         """
         更新战斗 UI 可见状态并判断是否应退战。
 
@@ -1421,7 +1438,7 @@ class CombatTask:
             self.logger.info("识别到战斗退出界面: %s", exit_overlay)
             return "outer_interface"
 
-        hp_exit = self._check_hp_zero_exit()
+        hp_exit = self._check_hp_zero_exit(current_hp=current_hp)
         if hp_exit:
             return hp_exit
 
@@ -1453,11 +1470,14 @@ class CombatTask:
             return "combat_ui_lost"
         return ""
 
-    def observe_hold_state(self, image: Any) -> bool:
+    def observe_hold_state(
+        self, image: Any, *, same_frame_hp: tuple[FrameMetadata, HpObservation] | None = None,
+    ) -> bool:
         """Check stop/death/exit from this scope's current frame, without input.
 
         True asks the hold owner to release and stop; a transient hidden HUD
         keeps the existing presence budget. This method never captures a frame.
+        A strict positive HP read is reusable only for this exact capture.
         """
         if self._should_stop():
             self.out_of_combat_reason = "stopped"
@@ -1474,7 +1494,12 @@ class CombatTask:
         ):
             self.out_of_combat_reason = "input_frame_invalid"
             return True
-        exit_reason = self._check_combat_presence()
+        current_hp = None
+        if same_frame_hp is not None:
+            observed_frame, observed_hp = same_frame_hp
+            if observed_frame is metadata and observed_hp.alive:
+                current_hp = observed_hp.current
+        exit_reason = self._check_combat_presence(current_hp=current_hp)
         if not exit_reason and self.combat_check.combat_end_condition(self.context, self):
             exit_reason = "combat_end_condition"
         if exit_reason:
@@ -1482,9 +1507,9 @@ class CombatTask:
             return True
         return False
 
-    def _check_hp_zero_exit(self) -> str:
+    def _check_hp_zero_exit(self, *, current_hp: int | None = None) -> str:
         """当前血量连续为 0 达到阈值则退战；读到非 0 会重置计时。"""
-        hp = self.combat_check.read_current_hp(self.context, self)
+        hp = current_hp if current_hp is not None else self.combat_check.read_current_hp(self.context, self)
         if hp is not None and hp > 0:
             self._hp_zero_since = None
             return ""

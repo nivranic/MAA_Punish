@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from action.combat.config.inverse_crown_profile import InverseCrownUnavailable
-from action.combat.input_control import CombatInputError
+from action.combat.input_control import CombatInputError, CombatInputTimeout
 from action.combat.roles import inverse_crown as module
 from test_inverse_crown_stationary import observations, setup_role as setup_signal_role, YES
 from test_inverse_crown_visual import appearance_frame
@@ -85,6 +85,102 @@ def test_ready_ultimate_uses_hold_and_waits_for_resource_consumption(monkeypatch
     assert combat.input_scope.owned_contact is None and not context.actions
 
 
+def _with_dispatch_frame(monkeypatch, *, blue=True):
+    role, combat, context, controller, clock = setup_role(monkeypatch)
+    geometry = module._SINGLE_ULTIMATE_GEOMETRY
+    monkeypatch.setattr(combat, "refresh_field_role", lambda _role: False)
+    monkeypatch.setattr(role, "_stationary_visual_geometry", lambda _image: geometry)
+    controller.image = appearance_frame(geometry, blue=blue)
+    combat.dispatch_frame = combat.input_scope.capture_frame()
+    clock.now += 0.693
+    controller.image = appearance_frame(geometry, resource="empty")
+    controller.posts.clear()
+    return role, combat, context, controller, clock
+
+
+def test_single_dispatch_frame_starts_ultimate_before_the_next_capture(monkeypatch):
+    role, combat, _, controller, _ = _with_dispatch_frame(monkeypatch)
+    role.perform()
+    assert controller.posts[0] == ("down", 1000, 650)
+    assert controller.posts[-1] == "up" and controller.posts.count("up") == 1
+    assert role.phase == "ultimate_finish" and not combat.input_scope.release_pending
+    role.perform()
+    assert role.phase == "prepare" and controller.posts.count("up") == 1
+
+
+def test_single_dispatch_frame_does_not_combine_two_single_positives(monkeypatch):
+    role, _, _, controller, _ = _with_dispatch_frame(monkeypatch, blue=False)
+    role.perform()
+    assert controller.posts == ["capture", ("down", 1105, 500), "up"]
+
+
+def test_unreadable_dispatch_hp_falls_back_to_fresh_strict_hp(monkeypatch):
+    from action.combat.core.provider import HpObservation
+
+    role, combat, _, controller, _ = _with_dispatch_frame(monkeypatch)
+    image = combat.dispatch_frame
+    original = combat.combat_check.read_hp_from_frame
+
+    def read_hp(context, frame):
+        if frame is image:
+            return HpObservation(None, None, "hp_out_of_range")
+        return original(context, frame)
+
+    monkeypatch.setattr(combat.combat_check, "read_hp_from_frame", read_hp)
+    role.perform()
+    assert controller.posts == ["capture", ("down", 1105, 500), "up"]
+    assert role.phase == "prepare" and not combat.input_scope.blocked
+
+
+def test_replaced_dispatch_frame_during_hp_read_stops_before_input(monkeypatch):
+    role, combat, _, controller, _ = _with_dispatch_frame(monkeypatch)
+    original = combat.combat_check.read_hp_from_frame
+
+    def read_hp(context, frame):
+        combat.frame = controller.image
+        return original(context, frame)
+
+    monkeypatch.setattr(combat.combat_check, "read_hp_from_frame", read_hp)
+    with pytest.raises(CombatInputError, match="hp_frame_replaced"):
+        role.perform()
+    assert controller.posts == [] and combat.input_scope.blocked
+
+
+@pytest.mark.parametrize("boundary", ["hp", "geometry", "hold_start"])
+def test_expired_dispatch_ultimate_falls_back_to_fresh_frame_without_skill(monkeypatch, boundary):
+    role, combat, context, controller, clock = _with_dispatch_frame(monkeypatch)
+    image = combat.dispatch_frame
+    scope = combat.input_scope
+    if boundary == "hp":
+        original = combat.combat_check.read_hp_from_frame
+
+        def read_hp(ctx, frame):
+            if frame is image:
+                clock.now += 0.4
+            return original(ctx, frame)
+
+        monkeypatch.setattr(combat.combat_check, "read_hp_from_frame", read_hp)
+    elif boundary == "geometry":
+        def read_geometry(frame):
+            if frame is image:
+                clock.now += 0.4
+            return module._SINGLE_ULTIMATE_GEOMETRY
+
+        monkeypatch.setattr(role, "_stationary_visual_geometry", read_geometry)
+    else:
+        original = context.get_node_data
+
+        def get_node_data(name):
+            if name == "技能":
+                clock.now += 0.4
+            return original(name)
+
+        monkeypatch.setattr(context, "get_node_data", get_node_data)
+    role.perform()
+    assert controller.posts == ["capture", ("down", 1105, 500), "up"]
+    assert role.phase == "prepare" and not scope.blocked and not scope.release_pending
+
+
 def test_unfinished_settlement_never_starts_an_ultimate(monkeypatch):
     role, _, _, controller, _ = setup_role(monkeypatch)
     role._settlement_pending = True
@@ -124,14 +220,223 @@ def test_prepare_does_not_repeat_slow_shared_observation_before_tap(monkeypatch)
     observations(monkeypatch, role, [{}])
     original = combat.observe_hold_state
 
-    def slow_observe(image):
+    def slow_observe(image, **kwargs):
         clock.now += 0.6
-        return original(image)
+        return original(image, **kwargs)
 
     monkeypatch.setattr(combat, "observe_hold_state", slow_observe)
     role.do_perform()
     assert ("down", 1105, 500) in controller.posts
     assert not combat.input_scope.blocked
+
+
+def test_prepare_reuses_positive_hp_on_the_same_frame_before_down(monkeypatch):
+    role, combat, _, controller, clock = setup_role(monkeypatch)
+    observations(monkeypatch, role, [{}])
+    strict_hp = combat.combat_check.read_hp_from_frame
+    shared_reads = []
+
+    def read_strict(context, image):
+        clock.now += 0.20
+        return strict_hp(context, image)
+
+    def read_duplicate(*_):
+        shared_reads.append(True)
+        clock.now += 0.30
+        return 100
+
+    def slow_overlay(*_):
+        clock.now += 0.70
+        return None
+
+    monkeypatch.setattr(combat.combat_check, "read_hp_from_frame", read_strict)
+    monkeypatch.setattr(combat.combat_check, "read_current_hp", read_duplicate)
+    monkeypatch.setattr(combat.combat_check, "match_exit_overlay", slow_overlay)
+    role.do_perform()
+
+    assert clock.now == pytest.approx(0.90)
+    assert not shared_reads
+    assert controller.posts == ["capture", "capture", ("down", 1105, 500), "up"]
+
+
+@pytest.mark.parametrize("stale_frame", [True, False])
+def test_shared_observation_rereads_hp_without_bound_positive_evidence(monkeypatch, stale_frame):
+    from action.combat.core.provider import HpObservation
+
+    _, combat, _, _, _ = setup_role(monkeypatch)
+    scope = combat.input_scope
+    older_frame = scope.frame_metadata
+    scope.capture_frame()
+    binding = older_frame if stale_frame else scope.frame_metadata
+    hp = HpObservation(100, 100, "alive") if stale_frame else HpObservation(0, 100, "dead")
+    fresh_reads = []
+
+    def read_fresh(*_):
+        fresh_reads.append(combat.frame)
+        return 80
+
+    monkeypatch.setattr(combat.combat_check, "read_current_hp", read_fresh)
+    assert not combat.observe_hold_state(combat.frame, same_frame_hp=(binding, hp))
+    assert fresh_reads == [combat.frame]
+
+
+def test_basic_attack_defers_only_a_stale_start_and_rechecks_the_next_frame(monkeypatch):
+    role, combat, context, controller, clock = setup_role(monkeypatch)
+    scope = combat.input_scope
+    seen = observations(monkeypatch, role, [{}, {}])
+    role._single_prepare()
+    deadline = role._stationary_deadline
+    original = combat.observe_hold_state
+
+    def slow_first_observation(image, **kwargs):
+        if len(seen) == 1:
+            clock.now += 1.01
+        return original(image, **kwargs)
+
+    monkeypatch.setattr(combat, "observe_hold_state", slow_first_observation)
+    role.do_perform()
+    assert controller.posts == ["capture", "capture"]
+    assert role.phase == "prepare" and role._stationary_deadline == deadline
+    assert combat.frame is None and scope.frame_metadata is None
+    assert not scope.blocked and not scope.release_pending and not context.tasker.stop_requests
+
+    role.do_perform()
+    assert seen[1].sequence > seen[0].sequence
+    assert controller.posts == ["capture", "capture", "capture", ("down", 1105, 500), "up"]
+    assert scope.owned_contact is None and not scope.release_pending
+    assert role.phase == "prepare" and role._stationary_deadline == deadline
+
+
+@pytest.mark.parametrize("latency, prepare_budget, defers", [
+    (1.01, 30.0, True),
+    (1.0, 30.0, False),
+    (1.01, 0.5, False),
+])
+def test_basic_attack_retains_the_final_start_deadline_after_sdk_query(
+        monkeypatch, latency, prepare_budget, defers):
+    role, combat, context, controller, clock = setup_role(monkeypatch)
+    scope = combat.input_scope
+    observations(monkeypatch, role, [{}, {}])
+    role._single_prepare()
+    role._stationary_deadline = clock.now + prepare_budget
+    original_tasker = context.tasker
+
+    class SlowTasker:
+        delay_next_query = False
+
+        def __getattr__(self, name):
+            return getattr(original_tasker, name)
+
+        @property
+        def stopping(self):
+            if self.delay_next_query:
+                self.delay_next_query = False
+                clock.now += latency
+            return original_tasker.stopping
+
+    tasker = context.tasker = SlowTasker()
+    original_validate = role._validate_stationary_snapshot
+    pre_down_checks = 0
+
+    def validate(snapshot, *, retained=False, defer_expired=False):
+        nonlocal pre_down_checks
+        original_validate(snapshot, retained=retained, defer_expired=defer_expired)
+        if defer_expired:
+            pre_down_checks += 1
+            if pre_down_checks == 2:
+                tasker.delay_next_query = True
+
+    monkeypatch.setattr(role, "_validate_stationary_snapshot", validate)
+    if defers:
+        role.do_perform()
+        assert controller.posts == ["capture", "capture"]
+        assert scope.frame_metadata is None and not scope.blocked and not tasker.stop_requests
+        assert role.phase == "prepare" and role._stationary_deadline == prepare_budget
+        role.do_perform()
+        assert controller.posts[-3:] == ["capture", ("down", 1105, 500), "up"]
+    else:
+        with pytest.raises(CombatInputTimeout, match="点按开始期限已到"):
+            role.do_perform()
+        assert controller.posts == ["capture", "capture"]
+        assert role.phase == "recover" and scope.blocked and tasker.stop_requests == 1
+    assert scope.owned_contact is None and not scope.release_pending
+
+
+@pytest.mark.parametrize("boundary, reason", [
+    ("negative_age", "invalid_or_expired_snapshot"),
+    ("replaced_frame", "观察帧或作用域已替换"),
+    ("replaced_retained_frame", "rebuild_binding_changed"),
+    ("pending_capture", "rebuild_input_pending"),
+    ("pending_release", "rebuild_input_pending"),
+    ("shared_exit", "共享观察确认停止主输入"),
+    ("prepare_deadline", "prepare_budget_exhausted"),
+])
+def test_basic_attack_deferral_keeps_other_pre_down_failures(monkeypatch, boundary, reason):
+    role, combat, context, controller, clock = setup_role(monkeypatch)
+    scope = combat.input_scope
+    observations(monkeypatch, role, [{}])
+    warnings = []
+    monkeypatch.setattr(role.action.logger, "warning", lambda fmt, *args: warnings.append(fmt % args))
+
+    def observe(image, **_):
+        assert image is combat.frame
+        clock.now += 1.01
+        if boundary == "negative_age":
+            clock.now = scope.frame_metadata.captured_at - 0.01
+        elif boundary == "replaced_frame":
+            combat.frame = object()
+        elif boundary == "replaced_retained_frame":
+            scope.last_frame_metadata = replace(scope.last_frame_metadata)
+        elif boundary == "pending_capture":
+            scope.capture_in_flight = True
+        elif boundary == "pending_release":
+            scope.release_pending = True
+        elif boundary == "shared_exit":
+            combat.out_of_combat_reason = "outer_interface"
+            return True
+        elif boundary == "prepare_deadline":
+            clock.now = role._stationary_deadline
+        return False
+
+    monkeypatch.setattr(combat, "observe_hold_state", observe)
+    with pytest.raises(CombatInputError, match=reason):
+        role.do_perform()
+    assert controller.posts == ["capture", "capture"]
+    assert role.phase == "recover" and scope.blocked and context.tasker.stop_requests == 1
+    if boundary == "prepare_deadline":
+        assert warnings == ["inverse_crown_stationary guard=budget_exhausted phase=prepare"]
+    else:
+        assert not warnings
+
+
+def test_single_unexpected_slash_records_guard_and_posts_no_down(monkeypatch):
+    role, combat, context, controller, _ = setup_role(monkeypatch)
+    observed = observations(monkeypatch, role, [dict(slash_phase=YES)])
+    warnings = []
+    monkeypatch.setattr(role.action.logger, "warning", lambda fmt, *args: warnings.append(fmt % args))
+
+    with pytest.raises(CombatInputError, match="unexpected_slash_branch"):
+        role.do_perform()
+
+    assert warnings == [
+        "inverse_crown_stationary guard=unexpected_slash_branch phase=prepare "
+        f"sequence={observed[0].sequence}",
+    ]
+    assert controller.posts == ["capture", "capture"]
+    assert combat.input_scope.blocked and context.tasker.stop_requests == 1
+
+
+def test_basic_attack_deferral_does_not_hide_a_failed_up(monkeypatch):
+    role, combat, context, controller, _ = setup_role(monkeypatch)
+    scope = combat.input_scope
+    observations(monkeypatch, role, [{}])
+    controller.up_success = False
+
+    with pytest.raises(CombatInputError, match="release_unconfirmed"):
+        role.do_perform()
+    assert controller.posts == ["capture", "capture", ("down", 1105, 500), "up"]
+    assert role.phase == "recover" and scope.blocked and context.tasker.stop_requests == 1
+    assert scope.release_pending and scope.owned_contact == 0
 
 
 @pytest.mark.parametrize("boundary", ["special_leaf", "special_target", "ultimate_target", "controller"])

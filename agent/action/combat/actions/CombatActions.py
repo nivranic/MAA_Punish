@@ -112,7 +112,7 @@ class CombatActions:
         if combat is not None:
             combat.frame = None
 
-    def tap_primary_input(self, node_name, *, start_deadline=None, should_stop=None):
+    def tap_primary_input(self, node_name, *, start_deadline=None, should_stop=None, same_frame_hp=None):
         """专项单次点按；同一当前帧先做共享退战观察，不附加闪避。"""
         combat = self._combat_task()
         scope = getattr(combat, "input_scope", None)
@@ -135,7 +135,11 @@ class CombatActions:
 
         def before_down():
             require_frame()
-            if shared_observe(image):
+            if same_frame_hp is None:
+                stopped = shared_observe(image)
+            else:
+                stopped = shared_observe(image, same_frame_hp=same_frame_hp)
+            if stopped:
                 scope.request_stop(combat.out_of_combat_reason or "observation_stop")
                 raise CombatInputError("共享观察确认停止主输入")
             require_frame()

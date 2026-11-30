@@ -711,7 +711,7 @@ def test_resource_tap_rechecks_binding_and_time_after_synchronous_calls(monkeypa
 
         monkeypatch.setattr(context, "get_node_data", read)
     else:
-        def observe(_):
+        def observe(_, **_kwargs):
             mutate()
             return False
 
@@ -855,9 +855,9 @@ def test_resource_tap_last_sdk_query_cannot_outlive_its_start_deadline(monkeypat
     original_validate = role._validate_stationary_snapshot
     retained_checks = 0
 
-    def validate(snapshot, *, retained=False):
+    def validate(snapshot, *, retained=False, defer_expired=False):
         nonlocal retained_checks
-        result = original_validate(snapshot, retained=retained)
+        result = original_validate(snapshot, retained=retained, defer_expired=defer_expired)
         if retained:
             retained_checks += 1
             if retained_checks == 2:

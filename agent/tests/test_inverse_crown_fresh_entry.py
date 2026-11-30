@@ -16,7 +16,7 @@ from action.combat.core.fresh_entry import (
 )
 from action.combat.core.provider import CombatCheck
 from action.combat.core.session import CombatTask
-from action.combat.core.team import TeamSnapshot
+from action.combat.core.team import TEAM_ROSTER_NODE, TeamSnapshot
 from action.combat.entry import runner
 from action.combat.input_control import CombatInputError, CombatInputScope
 from action.combat.roles.inverse_crown import InverseCrown, _Signal, _StationaryVisualGeometry
@@ -150,6 +150,78 @@ def test_actual_runner_preparation_route_rejects_unsupported_multi(setup, monkey
         custom_action_param='{"entry_mode":"preparation"}')).success is False
     assert action.last_outcome.exit_reason == "strategy_not_ready"
     assert context.actions == []
+
+
+@pytest.fixture
+def explicit_preparation(setup, monkeypatch):
+    context = setup.context
+    context.node_data[PREPARE_NODE]["attach"] = {"inverse_crown_profile": {
+        "enabled": True, "scene": "single", "source": "self", "signature_weapon_confirmed": True}}
+    context.node_data[TEAM_ROSTER_NODE] = {"attach": {
+        "R": "Limpidity", "B": "InverseCrown", "Y": "", "current": "B",
+        "role_names": {"R": "丽芙·霁梦", "B": "露西亚·逆冕", "Y": ""},
+    }}
+    monkeypatch.setattr(runner, "require_inverse_crown_layout", lambda _context: None)
+    argv = SimpleNamespace(node_name=PREPARE_NODE, custom_action_param='{"entry_mode":"preparation"}')
+    return context, argv
+
+
+@pytest.mark.parametrize("preparation,current,reason", [
+    (False, "X", "explicit_entry_roster_invalid"),
+    (True, "X", "explicit_entry_roster_invalid"),
+    (True, "R", "explicit_preparation_requires_inverse_crown"),
+])
+def test_runner_rejects_explicit_invalid_starter_before_observation(
+    explicit_preparation, monkeypatch, preparation, current, reason,
+):
+    context, argv = explicit_preparation
+    if not preparation:
+        argv = SimpleNamespace(node_name="战斗中")
+        context.node_data[argv.node_name] = {}
+    context.node_data[TEAM_ROSTER_NODE]["attach"]["current"] = current
+    monkeypatch.setattr(CombatTask, "_capture_frame", lambda *_: pytest.fail("unexpected frame capture"))
+    action = runner.CombatRunner()
+
+    assert action.run(context, argv).success is False
+    assert action.last_outcome.exit_reason == reason
+    assert action.last_outcome.callback_status == "REJECTED"
+    assert context.actions == [] and context.tasker.controller.clicks == []
+
+
+@pytest.mark.parametrize("observed, accepted", [
+    (("逆冕", "InverseCrown"), True),
+    (("霁梦", "Limpidity"), False),
+])
+def test_explicit_preparation_confirms_identity_on_first_hud(explicit_preparation, monkeypatch, observed, accepted):
+    context, argv = explicit_preparation
+    original_action = context.run_action
+    context.recognition_map["切换红色QTE"] = make_hit()
+
+    def start(entry, *, box):
+        assert entry == START_NODE
+        context.recognition_map["战斗中"] = make_hit()
+        return original_action(entry, box=box)
+
+    def identify(_context, _image, *, on_tick):
+        assert on_tick is None
+        return observed
+
+    def observe(combat):
+        assert accepted and combat.fresh_entry.role is combat.get_current_role()
+        assert combat.field_identity == "confirmed" and combat.team.current == "B"
+        context.tasker.stopping = True
+
+    monkeypatch.setattr(context, "run_action", start)
+    monkeypatch.setattr("action.combat.core.provider.detect_current_role", identify)
+    monkeypatch.setattr(CombatTask, "perform", observe)
+    monkeypatch.setattr(CombatTask, "_blind_attack_tick", lambda *_: pytest.fail("unexpected blind attack"))
+    action = runner.CombatRunner()
+
+    assert action.run(context, argv).success is accepted
+    expected = "stopped" if accepted else "explicit_entry_hud_unconfirmed"
+    assert action.last_outcome.exit_reason == expected
+    assert [name for name, _ in context.actions] == [START_NODE]
+    assert context.tasker.controller.clicks == []
 
 
 @pytest.mark.parametrize("field,value", [("source", "trial"), ("source", "borrowed"),

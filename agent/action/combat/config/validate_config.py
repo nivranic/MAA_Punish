@@ -31,7 +31,8 @@ from logger_component import LoggerComponent
 from action.combat.config.LoadSetting import ROLE_ACTIONS
 from action.combat.core.role_factory import ROLE_CLASS_MAP
 
-logger = LoggerComponent(__name__).logger
+logger_component = LoggerComponent(__name__)
+logger = logger_component.logger
 
 _IMAGE_ROOTS = (
     Path(__file__).resolve().parents[4] / "resource" / "base" / "image",

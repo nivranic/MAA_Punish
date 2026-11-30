@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "scope": "Production bar and ring pixel predicates on the sampled 1280x720 layout.",
+  "samples": [
+    {
+      "name": "full-blue",
+      "source": "debug/device-20261129-inverse-finite-normal6370/inverse-single-recheck-lossless/0026-full-blue.png",
+      "source_sha256": "4ddb9b77c7cf12543d70521b770d1fc35268b84056d3d78e1778e2ebc745e3a4",
+      "crops": [
+        {
+          "file": "full-blue-resource.png",
+          "roi": [
+            75,
+            62,
+            215,
+            3
+          ],
+          "sha256": "2b422f61202191842c593b69853a1717570b470e6ec792774edbcca3b3db4656",
+          "bgr_sha256": "dcaf0dcaf46752b8ff220a4f360ad66854ae203a5834ca1dcef88a987f34656b"
+        },
+        {
+          "file": "full-blue-skill.png",
+          "roi": [
+            942,
+            594,
+            124,
+            126
+          ],
+          "sha256": "b0ab773d63bb968743862cf62b8388f16a0bee33d30042a671299d6eb8e413d2",
+          "bgr_sha256": "cf76e8e193901f5fcd95577928f9f97c178fbbfe10227873df8bb1da7f65e105"
+        }
+      ],
+      "resource_appearance": "full",
+      "skill_blue_ring": "yes"
+    },
+    {
+      "name": "near-full-blue",
+      "source": "debug/device-20261129-inverse-finite-normal6370/inverse-single-recheck-lossless/0029-near-full-blue.png",
+      "source_sha256": "1756b011a5561a1aac35ae54483ff48dfc65b0249962cafb6a1dec46646ac89b",
+      "crops": [
+        {
+          "file": "near-full-blue-resource.png",
+          "roi": [
+            75,
+            62,
+            215,
+            3
+          ],
+          "sha256": "119a3996f68bf835b2d96f29e3cccdf97bf270f12af463fb486a9a0b7c5b952c",
+          "bgr_sha256": "dd1e92a66c226ee903f31f14a6b1e5b8bcf9cd7181658e38844ef0153773dda1"
+        },
+        {
+          "file": "near-full-blue-skill.png",
+          "roi": [
+            942,
+            594,
+            124,
+            126
+          ],
+          "sha256": "f33393f7043b8865a42a30699f460786393e525af49948f8430b6c5abc3b4d6f",
+          "bgr_sha256": "e90b9e1d3586ea095bf98f87dc32e5d036fa2f6e15e3362f720d397265af0be0"
+        }
+      ],
+      "resource_appearance": "unknown",
+      "skill_blue_ring": "yes"
+    },
+    {
+      "name": "empty",
+      "source": "debug/device-20261129-inverse-finite-normal6370/inverse-single-recheck-lossless/0012-empty.png",
+      "source_sha256": "3b66a9e6dc9b6cba8643958045e864d6e56772dac507991b6110c181a206f485",
+      "crops": [
+        {
+          "file": "empty-resource.png",
+          "roi": [
+            75,
+            62,
+            215,
+            3
+          ],
+          "sha256": "066b1aeb610de2266748fdeac5e353c19499433b88204162f675ecb3c802fc01",
+          "bgr_sha256": "ad5d68f5ac9ffa16c11fcd43915321a5bc2a6031a338f7e5d45d4b322d31b918"
+        },
+        {
+          "file": "empty-skill.png",
+          "roi": [
+            942,
+            594,
+            124,
+            126
+          ],
+          "sha256": "e9cf917e270be206dd91196d3abfc712215a8efb5cd92ce0020a361c617d5ba4",
+          "bgr_sha256": "f45abd79c94dce70003e2f0d87ad1e1efeed7525d726f0658ec313823cea411d"
+        }
+      ],
+      "resource_appearance": "empty",
+      "skill_blue_ring": "unknown"
+    }
+  ]
+}

@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from itertools import chain, count, repeat
+from types import SimpleNamespace
+
+import pytest
+
 from action.combat.core import switch
 from action.combat.core.switch import (
     attempt_switch_to_color,
@@ -10,8 +15,9 @@ from action.combat.core.switch import (
     click_qte_until_done,
     detect_visible_team_colors,
 )
+from action.combat.core.team import TeamSnapshot
 
-from test_support.fakes import FakeContext, make_hit, make_miss
+from test_support.fakes import FakeContext, FakeJob, make_hit, make_miss
 
 
 class TestBlindAttackClick:
@@ -118,6 +124,46 @@ class TestAttemptSwitchToColor:
             )
             is False
         )
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "confirmation", "roster", "strict", "click_ok", "arrived"),
+    [
+        (("B", "Y"), ("R", "Y"), ("R", "Y"), "GeneralFight", False, True, True),
+        (("Y",), ("R", "Y"), ("R", "Y"), "GeneralFight", False, True, False),
+        (("B", "Y"), ("Y",), ("Y",), "GeneralFight", False, True, False),
+        (("B", "Y"), ("B", "Y"), ("B", "Y"), "GeneralFight", False, True, False),
+        (("B", "Y"), ("R", "Y"), ("B", "Y"), "GeneralFight", False, True, False),
+        (("B", "Y"), ("R", "Y"), ("R", "Y"), "Spectre", False, True, False),
+        (("B", "Y"), ("R", "Y"), ("R", "Y"), "GeneralFight", True, True, False),
+        (("B", "Y"), ("R", "Y"), ("R", "Y"), "GeneralFight", False, False, False),
+    ],
+    ids=["two-fresh-frames", "missing-old-color", "partial", "unchanged", "one-frame",
+         "named-team", "strict", "rejected-click"],
+)
+def test_generic_triplet_arrival_uses_complete_before_and_after_qte(
+    monkeypatch, before, after, confirmation, roster, strict, click_ok, arrived,
+):
+    context = FakeContext(recognition_map={"切换蓝色QTE": make_hit((100, 200, 40, 40))})
+    combat = SimpleNamespace(
+        roguelike3_identity_required=strict,
+        is_observation_protected=lambda: False,
+        team=TeamSnapshot(roster, "GeneralFight", "GeneralFight", "R"),
+    )
+    frames = chain((before, before, after, confirmation), repeat(confirmation))
+    clock = count(step=0.125)
+    monkeypatch.setattr(switch, "capture_frame", lambda *_: next(frames))
+    monkeypatch.setattr(switch, "detect_visible_team_colors", lambda _, frame: frame)
+    monkeypatch.setattr(switch, "is_switch_arrived", lambda *_, **__: False)
+    monkeypatch.setattr(switch, "auto_dodge", lambda *_, **__: None)
+    monkeypatch.setattr(switch.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(switch.time, "sleep", lambda _: None)
+    if not click_ok:
+        monkeypatch.setattr(context.tasker.controller, "post_click", lambda *_: FakeJob(succeeded=False))
+
+    assert attempt_switch_to_color(context, "B", "GeneralFight", combat=combat, verify_timeout=1) is arrived
+    if arrived:
+        assert context.tasker.controller.clicks == [(120, 220)]
 
 
 class TestClickQteUntilDone:
