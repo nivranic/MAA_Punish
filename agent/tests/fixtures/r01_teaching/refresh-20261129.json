@@ -1,0 +1,8 @@
+{
+  "source": "debug/device-20261129-r01-duo-decline/shots/r01-duo-after-join.png",
+  "source_sha256": "11ea7b3988b77671aa880e80c6cebaf43efcafad8ebac52f8c09dfee445801df",
+  "roi": [320, 220, 660, 360],
+  "file": "unowned-teaching-20261129.png",
+  "sha256": "b28e099db09124fa5169017297bfe8bbc3f0fda45ac27b99f19de964d39d94ea",
+  "bgr_sha256": "ce45d84c5526fc332997b30b16b2035f6d79d03a3a85141037226e979020c6be"
+}

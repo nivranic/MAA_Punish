@@ -8,9 +8,13 @@ from pathlib import Path
 import re
 
 import jsonc
+import numpy as np
 import pytest
+from maa.tasker import Tasker
 
 from action.basics.daily_progress import ADMIT_NODE, GUARD_POINTER, REJECT_NODE
+from test_r01_zero_refresh_native import Controller, load_resource
+from test_support.native_lifecycle import stop_and_wait_idle
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -52,12 +56,54 @@ def test_weekly_reward_uses_selected_page_and_visible_reward_target(name, visibl
     assert counter["type"] == "OCR"
     assert counter["param"]["only_rec"] is True
     assert counter["param"]["roi"] == [348, 654, 59, 55]
+    ticket = NODES[parts[3]]["recognition"]
+    assert ticket["type"] == "ColorMatch"
+    assert ticket["param"]["roi"] == list(visible_reward_box)
     x, y = node["action"]["param"]["target"]
     bx, by, width, height = visible_reward_box
     assert bx <= x < bx + width and by <= y < by + height
     assert node["action"]["type"] == "Click"
     assert node["max_hit"] == 1
     assert node["next"] == ["关闭奖励"]
+
+
+@pytest.mark.parametrize("name", REWARDS)
+@pytest.mark.parametrize("state", ["both_visible", "claimed", "other_claimed", "missing"])
+def test_native_weekly_reward_requires_visible_ticket_in_its_own_slot(tmp_path, name, state):
+    parts = NODES[name]["recognition"]["param"]["all_of"]
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    clicked = []
+    for slot in REWARDS:
+        slot_parts = NODES[slot]["recognition"]["param"]["all_of"]
+        x, y, _, _ = NODES[slot_parts[3]]["recognition"]["param"]["roi"]
+        color = (243, 200, 50)
+        if (state == "claimed" and slot == name) or (state == "other_claimed" and slot != name):
+            color = (120, 243, 50)
+        if state == "missing" and slot == name:
+            continue
+        frame[y + 12:y + 34, x + 12:x + 34] = color
+
+    class Capture(Controller):
+        def screencap(self):
+            return frame
+
+        def click(self, x, y):
+            clicked.append((x, y))
+            return True
+
+    resource, controller, tasker = load_resource(tmp_path), Capture(), Tasker()
+    assert controller.post_connection().wait().succeeded
+    assert tasker.bind(resource, controller)
+    overrides = {part: {"recognition": {"type": "DirectHit"}} for part in parts[:3]}
+    overrides[name] = {"next": [], "on_error": [], "timeout": 100, "pre_delay": 0, "post_delay": 0}
+    try:
+        job = tasker.post_task(name, overrides).wait()
+        should_click = state in {"both_visible", "other_claimed"}
+        assert job.succeeded is should_click
+        target = tuple(NODES[name]["action"]["param"]["target"])
+        assert clicked == ([target] if should_click else [])
+    finally:
+        stop_and_wait_idle(tasker)
 
 
 def test_reward_jumpbacks_still_return_before_duty_and_daily():

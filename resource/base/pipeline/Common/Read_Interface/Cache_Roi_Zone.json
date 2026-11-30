@@ -25,20 +25,57 @@
             }
         }
     },
+    "布局设置入口": {
+        "recognition": {
+            "type": "Or",
+            "param": {
+                "any_of": ["设置齿轮", "布局设置快捷入口"]
+            }
+        }
+    },
+    "布局设置快捷入口": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["界面快捷栏时间", "界面快捷栏按钮"],
+                "box_index": 1
+            }
+        }
+    },
+    "界面快捷栏时间": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [880, 602, 86, 44],
+                "expected": "^(?:[01]?[0-9]|2[0-3])[:：][0-5][0-9]$"
+            }
+        }
+    },
+    "界面快捷栏按钮": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "roi": [1120, 635, 34, 34],
+                "lower": [232, 232, 232],
+                "upper": [255, 255, 255],
+                "connected": true,
+                "count": 300
+            }
+        }
+    },
     "打开界面设置": {
         "recognition": {
             "type": "And",
             "param": {
                 "all_of": [
-                    "主界面_战斗节点"
-                ]
+                    "主界面_战斗节点",
+                    "布局设置入口"
+                ],
+                "box_index": 1
             }
         },
         "action": {
-            "type": "Click",
-            "param": {
-                "target": "设置齿轮"
-            }
+            "type": "Click"
         },
         "next": [
             "[JumpBack]关闭布局引导",
@@ -248,10 +285,72 @@
             "type": "Click"
         },
         "next": [
+            "布局设置已返回主界面",
             "退出界面设置",
+            "布局设置返回主界面",
             "[JumpBack]返回",
             "[JumpBack]确定"
         ]
+    },
+    "布局设置返回主界面": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["返回_文字", "返回主菜单_文字"],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ClickAnchor",
+                "custom_action_param": {"position": "left", "x": -34}
+            }
+        },
+        "next": ["布局设置已返回主界面", "[JumpBack]关闭布局快捷面板"]
+    },
+    "布局设置已返回主界面": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["主界面_战斗节点"]}
+        }
+    },
+    "关闭布局快捷面板": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["布局快捷面板齿轮", "布局快捷面板粉环"],
+                "box_index": 1
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {"target": [1136, 652, 1, 1]}
+        },
+        "max_hit": 1
+    },
+    "布局快捷面板齿轮": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [925, 579, 109, 107],
+                "template": ["界面/设置.png"],
+                "threshold": 0.75
+            }
+        }
+    },
+    "布局快捷面板粉环": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "roi": [1120, 635, 34, 34],
+                "method": 4,
+                "lower": [145, 76, 136],
+                "upper": [224, 153, 206],
+                "connected": true,
+                "count": 300
+            }
+        }
     },
     "退出界面设置": {
         "recognition": {

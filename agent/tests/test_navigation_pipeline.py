@@ -166,6 +166,14 @@ def test_join_team_roi_contains_complete_observed_label():
     assert x + width >= bx + bw and y + height >= by + bh
 
 
+def test_preset_roster_clears_explicit_starter_and_names():
+    roles = jsonc.loads((PIPELINE / "Role_Selection.jsonc").read_text(encoding="utf-8"))
+    override = roles["写入预设队伍色位"]["action"]["param"]["custom_action_param"]
+    attach = override["战斗队伍色位"]["attach"]
+    assert attach["current"] == ""
+    assert attach["role_names"] == {}
+
+
 def test_layout_tutorial_is_handled_before_capture_and_collapse():
     layout = jsonc.loads(
         (PIPELINE / "Common/Read_Interface/Cache_Roi_Zone.json").read_text(encoding="utf-8")
@@ -558,6 +566,22 @@ def test_cage_challenge_tab_keeps_the_full_shared_footer_label():
     # The old x=1130 crop retained only 战 on the actual battle panel footer.
     assert x <= 1100 and x + width >= 1157
     assert y <= 669 and y + height >= 694
+
+
+def test_cage_ranking_back_returns_to_the_boss_poll():
+    cage = jsonc.loads((PIPELINE / "Phantom_Pain_Cage.jsonc").read_text(encoding="utf-8"))
+    branches = _entry_next(cage, "幻痛囚笼")
+    assert branches.index("[JumpBack]关闭囚笼排行榜") < branches.index("检查A区")
+    back = cage["关闭囚笼排行榜"]
+    recognition = back["recognition"]["param"]
+    assert recognition["all_of"] == ["囚笼排行榜标题", "囚笼排行榜讨伐总值", "返回_文字"]
+    assert recognition["box_index"] == 2
+    assert back["action"]["param"] == {
+        "custom_action": "ClickAnchor",
+        "custom_action_param": {"position": "left", "x": -35},
+    }
+    assert back["max_hit"] == 1
+    assert back["next"] == []
 
 
 def test_battlefield_battle_button_taps_a_fixed_center_point():

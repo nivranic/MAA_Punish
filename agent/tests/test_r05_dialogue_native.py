@@ -1,6 +1,5 @@
 """Native recognition of the R05 story continuation button; no device input."""
 from pathlib import Path
-from test_support.device_evidence import EVIDENCE_DIR, require_device_evidence
 from threading import Timer
 import os
 
@@ -12,22 +11,18 @@ from maa.custom_action import CustomAction
 from maa.resource import Resource
 from maa.tasker import Tasker
 
+from test_support.device_evidence import evidence_path
 from test_support.native_lifecycle import stop_and_wait_idle
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURE = EVIDENCE_DIR / "r05_story_continue.png"
 
 
 @pytest.mark.parametrize("scene", ["story", "ellipsis", "blank", "red_only", "text_only"])
 def test_story_continue_requires_red_button_and_text(tmp_path, scene):
-    # The fixture contains only the button area, without account or story data.
-    crop = cv2.imread(str(FIXTURE))
-    assert crop is not None
     frame = np.zeros((720, 1280, 3), dtype=np.uint8)
-    if scene == "ellipsis":
-        crop = cv2.imread(str(FIXTURE.parent / "r05_ellipsis_continue.png"))
-        assert crop is not None
     if scene in ("story", "ellipsis"):
+        crop = cv2.imread(str(evidence_path(f"r05_{scene}_continue.png")))
+        assert crop is not None
         frame[632:687, 1020:1247] = crop
     elif scene == "red_only":
         frame[638:682, 1031:1200] = (30, 20, 190)
@@ -127,9 +122,8 @@ def test_existing_adventure_resumes_into_battle_dispatch_without_terminate(tmp_p
         pytest.skip("OCR models absent; set MAA_TEST_OCR_BUNDLE for the native replay")
     lobby = np.zeros((720, 1280, 3), dtype=np.uint8)
     prepare = lobby.copy()
-    fixture_dir = FIXTURE.parent
-    lobby_crop = cv2.imread(str(fixture_dir / "r05_resume_lobby.png"))
-    battle_crop = cv2.imread(str(fixture_dir / "r05_prepare_battle.png"))
+    lobby_crop = cv2.imread(str(evidence_path("r05_resume_lobby.png")))
+    battle_crop = cv2.imread(str(evidence_path("r05_prepare_battle.png")))
     assert lobby_crop is not None and battle_crop is not None
     lobby[397:546, 498:818] = lobby_crop
     prepare[569:719, 1039:1279] = battle_crop
@@ -196,13 +190,13 @@ def test_depleted_adventure_collects_settlement_before_stopping(tmp_path, return
     ocr_bundle = os.environ.get("MAA_TEST_OCR_BUNDLE")
     if not ocr_bundle and not list((ROOT / "resource/base/model").rglob("*.onnx")):
         pytest.skip("OCR models absent; set MAA_TEST_OCR_BUNDLE for the native replay")
-    fixture = cv2.imread(str(FIXTURE.parent / "r05_settlement_stages.png"))
+    fixture = cv2.imread(str(evidence_path("r05_settlement_stages.png")))
     assert fixture is not None and fixture.shape == (2880, 1280, 3)
     frames = [fixture[i * 720:(i + 1) * 720] for i in range(4)]
     areas = [(1014, 600, 1235, 720), (939, 589, 1051, 641),
              (888, 582, 1078, 646)]
     if return_scene == "new_character":
-        unlock = cv2.imread(str(FIXTURE.parent / "r05_settlement_unlock.png"))
+        unlock = cv2.imread(str(evidence_path("r05_settlement_unlock.png")))
         assert unlock is not None and unlock.shape == (1440, 1280, 3)
         frames = frames[:3] + [unlock[:720], unlock[720:]]
         areas.append((1037, 9, 1279, 71))

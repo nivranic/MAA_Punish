@@ -1,22 +1,20 @@
 """R01 nested recruitment must unwind after actor selection reaches the map."""
 from pathlib import Path
-from test_support.device_evidence import EVIDENCE_DIR, require_device_evidence
 
-import cv2
 import pytest
 from maa.custom_action import CustomAction
 
 from test_r03_recruitment_native import native_hub
+from test_support.device_evidence import paste_evidence_crop
 
 
 STARTS = ("开始招募_宣叙妄响", "开始招募_倒序_宣叙妄响")
 RETURN = "宣叙妄响内部_reco"
+HUD_MANIFEST = Path(__file__).with_name("fixtures") / "r01_recruitment_return" / "refresh-20261129.json"
 
 
 def load_map_hud(frame):
-    crop = cv2.imread(str(EVIDENCE_DIR / "r01_recruitment_return_hud.png"))
-    assert crop is not None and crop.shape == (95, 350, 3)
-    frame[610:705, 930:1280] = crop
+    paste_evidence_crop(frame, HUD_MANIFEST, "r01_recruitment_return_hud.png")
 
 
 @pytest.mark.parametrize("entry", STARTS)

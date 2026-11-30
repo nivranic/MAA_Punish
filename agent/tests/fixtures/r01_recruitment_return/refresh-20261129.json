@@ -1,0 +1,8 @@
+{
+  "source": "debug/device-20261129-r01-readback-calibrated2/shots/r01-check-old-map.png",
+  "source_sha256": "c49859753b1ff4ce6c5f33af40d572a3dc865aa60a24b752df3ddf24e640a9d6",
+  "roi": [930, 610, 350, 95],
+  "file": "map-hud-20261129.png",
+  "sha256": "520edfef9c0e97721f286366d2a3b36ecc82d5499c9927af022c5582432dbf68",
+  "bgr_sha256": "2d679d247fbbe8b1899e8daf7a1e440e757c874a096460af0b8fb03ccbce2b05"
+}

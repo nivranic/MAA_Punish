@@ -482,6 +482,29 @@ def test_normal_loading_ignores_optional_bad_hud_block(calibration):
     assert "检查血量" not in context.pipeline_overrides[-1]
 
 
+def test_normal_loading_applies_zones_when_sdk_has_no_cached_image(calibration):
+    controller, path, data, context = calibration
+    attack = data["atk_zone"]
+    attack["offset"] = [-5, -5, 0, 0]
+    attack["recognized"] = [base + shift for base, shift in zip(attack["default"], attack["offset"])]
+    path.write_text(json.dumps(_cache_with_hud(controller, data)), encoding="utf-8")
+
+    class ControllerWithoutFrame:
+        @property
+        def cached_image(self):
+            raise RuntimeError("Failed to get cached image.")
+
+    context.tasker.controller = ControllerWithoutFrame()
+    loader = load_module.LoadRoiZone()
+    argv = SimpleNamespace(custom_action_param={"controller": controller})
+
+    assert loader.run(context, argv).success
+    assert len(context.pipeline_overrides) == 1
+    overrides = context.pipeline_overrides[0]
+    assert overrides["检查角色"]["recognition"]["param"]["roi_offset"] == attack["offset"]
+    assert "检查血量" not in overrides
+
+
 def test_normal_loading_reuses_valid_hp_and_energy_geometry(calibration):
     controller, path, data, context = calibration
     path.write_text(json.dumps(_cache_with_hud(controller, data)), encoding="utf-8")

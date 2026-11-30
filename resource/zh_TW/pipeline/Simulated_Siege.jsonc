@@ -39,6 +39,15 @@
     "拟真围剿无法进入": {
         "expected": "需要等待下一期活動開啟后"
     },
+    "拟真围剿保存分数被拒": {
+        "recognition": {"param": {"expected": "高於本期歷史最高分時才可保存"}}
+    },
+    "拟真围剿积分计算_文字": {
+        "recognition": {"param": {"expected": "^積分計算$"}}
+    },
+    "拟真围剿退出战斗_文字": {
+        "recognition": {"param": {"expected": "^退出戰鬥$"}}
+    },
     "点击BOSS区_已击杀": {
         "expected": "已擊殺"
     },

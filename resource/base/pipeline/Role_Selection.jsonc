@@ -890,7 +890,9 @@
                         "attach": {
                             "R": "GeneralFight",
                             "B": "GeneralFight",
-                            "Y": "GeneralFight"
+                            "Y": "GeneralFight",
+                            "current": "",
+                            "role_names": {}
                         }
                     }
                 }

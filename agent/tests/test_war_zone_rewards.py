@@ -6,8 +6,10 @@ The fixture is only the exact reward button crop, with no account metadata.
 This replay is offline; it does not prove the game task returns successfully.
 """
 
-from pathlib import Path
+from hashlib import sha256
+import json
 import os
+from pathlib import Path
 import re
 
 import jsonc
@@ -31,17 +33,16 @@ def test_claim_does_not_match_navigation_or_already_claimed_labels(text, claimab
 
 @pytest.mark.parametrize("use_original_roi,expected_hit", [(True, False), (False, True)])
 @pytest.mark.parametrize(
-    "fixture_name,node_name,crop_rect,original_roi,full_text,cropped_text",
+    "manifest_name,node_name,original_roi,cropped_text",
     [
-        ("go_button.png", "战区奖励已领取", (1000, 159, 230, 65),
-         (1054, 159, 176, 65), "前往", "往"),
-        ("challenge_button.png", "打开挑战_纷争战区", (1090, 656, 114, 53),
-         (1130, 656, 74, 53), "挑战", "战"),
+        ("manifest.json", "战区奖励已领取", (1054, 159, 176, 65), "往"),
+        pytest.param("refresh-20261129.json", "战区奖励已领取", (1054, 159, 176, 65), "往", id="go-20261129"),
+        ("challenge-manifest.json", "打开挑战_纷争战区", (1130, 656, 74, 53), "战"),
     ],
 )
 def test_native_ocr_replays_complete_button(
     tmp_path, use_original_roi, expected_hit,
-    fixture_name, node_name, crop_rect, original_roi, full_text, cropped_text,
+    manifest_name, node_name, original_roi, cropped_text,
 ):
     import cv2
     from maa.controller import CustomController
@@ -73,8 +74,12 @@ def test_native_ocr_replays_complete_button(
         def start_app(self, *args): raise AssertionError("No App input during OCR replay")
         def stop_app(self, *args): raise AssertionError("No App input during OCR replay")
 
-    crop = cv2.imdecode(np.fromfile(evidence_path("war_zone_rewards", fixture_name), dtype=np.uint8), cv2.IMREAD_COLOR)
-    x, y, width, height = crop_rect
+    manifest_path = Path(__file__).with_name("fixtures") / "war_zone_rewards" / manifest_name
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    raw = evidence_path("war_zone_rewards", manifest["file"]).read_bytes()
+    assert sha256(raw).hexdigest() == manifest["sha256"]
+    crop = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+    x, y, width, height = manifest["crop"]
     assert crop.shape == (height, width, 3)
     image = np.zeros((720, 1280, 3), dtype=np.uint8)
     image[y:y + height, x:x + width] = crop
@@ -95,4 +100,4 @@ def test_native_ocr_replays_complete_button(
     recognition = task.nodes[0].recognition
     assert recognition.hit is expected_hit
     texts = [row["text"] for row in recognition.raw_detail["all"]]
-    assert (cropped_text if use_original_roi else full_text) in texts
+    assert (cropped_text if use_original_roi else manifest["visible_text"]) in texts

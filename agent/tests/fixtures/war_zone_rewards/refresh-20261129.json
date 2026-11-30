@@ -1,0 +1,19 @@
+{
+  "source": "debug/device-20261129-d07-weekly-read-085730-954234/shots/006-war-zone-tasks.png",
+  "source_frame_sha256": "96e5fc27b33370c0d62757157fe5771ec9bf49704ead19e5710d916cb9b876b3",
+  "source_size": [
+    1280,
+    720
+  ],
+  "crop": [
+    1000,
+    159,
+    230,
+    65
+  ],
+  "file": "go_button_20261129.png",
+  "sha256": "e98f3ab8bc1cddaad1a37ba13d6c559dc0714466d786c9c16d52ccd3be7b44a0",
+  "bgr_sha256": "231786ab1d5819b6731e3b2d9a9bee8992cf5763b481be5b3e3d0fbca9d47fcd",
+  "visible_text": "前往",
+  "account_metadata": false
+}

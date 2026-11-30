@@ -13,10 +13,12 @@ from test_support.fakes import FakeContext, make_hit
 ROOT = Path(__file__).resolve().parents[2]
 DIALOGUE = "跳过战斗对话"
 DEFEAT = "手动战斗_作战失败"
+NARRATIVE = "矩阵循生_叙事右下按钮"
+TOP_SKIP = "矩阵循生_顶部演出跳过"
 
 
-def battle_node():
-    task = json.loads((ROOT / "tasks/矩阵循生.json").read_bytes())["task"][0]
+def battle_node(task_name="矩阵循生"):
+    task = json.loads((ROOT / f"tasks/{task_name}.json").read_bytes())["task"][0]
     return task["pipeline_override"]["战斗中"]
 
 
@@ -54,6 +56,39 @@ def test_runner_limits_dialogue_exit_to_the_current_r03_invocation(monkeypatch):
     context.node_data["战斗中"] = {}
     assert runner.run(context, args).success
     assert observed == [(True, (DIALOGUE, DEFEAT)), (False, ())]
+
+
+@pytest.mark.parametrize("button", [NARRATIVE, TOP_SKIP])
+def test_runner_probes_r03_cutscenes_only_for_the_current_r03_task(monkeypatch, button):
+    probes, actions = [], []
+    frame = object()
+    box = (885, 587, 137, 31)
+
+    def recognize(entry, image):
+        assert image is frame
+        probes.append(entry)
+        return SimpleNamespace(hit=entry == button, box=box)
+
+    def check_cutscene(combat):
+        combat.frame = frame
+        combat._cutscene_skip_at = -float("inf")
+        combat._maybe_skip_in_combat_cutscene()
+
+    monkeypatch.setattr(CombatTask, "combat_once", check_cutscene)
+    context = FakeContext(node_data={"战斗中": battle_node()})
+    monkeypatch.setattr(context, "run_recognition", recognize)
+    monkeypatch.setattr(context, "run_action", lambda entry, *, box: actions.append((entry, box)))
+    runner = CombatRunner()
+    args = SimpleNamespace(node_name="战斗中", custom_action_param="")
+    assert runner.run(context, args).success
+    assert probes == ([NARRATIVE] if button == NARRATIVE else [NARRATIVE, TOP_SKIP])
+    assert actions == [(button, box)]
+
+    context.node_data["战斗中"] = battle_node("拟真围剿")
+    probes.clear()
+    actions.clear()
+    assert runner.run(context, args).success
+    assert probes == [] and actions == []
 
 
 def test_only_r03_requests_the_battle_dialogue_exit():

@@ -1,19 +1,19 @@
 """Replay the optional unowned-member tutorial prompt after R01 team selection."""
 import os
 from pathlib import Path
-from test_support.device_evidence import EVIDENCE_DIR, require_device_evidence
 from threading import Timer
 
-import cv2
 import numpy as np
 import pytest
 from maa.controller import CustomController
 from maa.resource import Resource
 from maa.tasker import Tasker
 
+from test_support.device_evidence import paste_evidence_crop
 from test_support.native_lifecycle import stop_and_wait_idle
 
 ROOT = Path(__file__).resolve().parents[2]
+PROMPT_MANIFEST = Path(__file__).with_name("fixtures") / "r01_teaching" / "refresh-20261129.json"
 
 
 @pytest.mark.parametrize("prompt", [True, False])
@@ -23,9 +23,7 @@ def test_r01_join_team_cancels_optional_teaching_and_returns(tmp_path, prompt):
         pytest.skip("OCR models absent; set MAA_TEST_OCR_BUNDLE for the native replay")
     frame = np.zeros((720, 1280, 3), dtype=np.uint8)
     if prompt:
-        crop = cv2.imread(str(EVIDENCE_DIR / "r01_unowned_teaching.png"))
-        assert crop is not None
-        frame[220:580, 320:980] = crop
+        paste_evidence_crop(frame, PROMPT_MANIFEST, "r01_unowned_teaching.png")
     inputs = []
 
     class Capture(CustomController):

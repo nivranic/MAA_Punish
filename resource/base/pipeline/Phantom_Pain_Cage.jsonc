@@ -17,6 +17,7 @@
         "next": [
             "[JumpBack]覆盖布局菜单",
             "[JumpBack]是否需要缓存",
+            "[JumpBack]关闭囚笼排行榜",
             "全部已完成",
             "挑战次数不足",
             "挑战次数不足_弹窗",
@@ -1468,6 +1469,43 @@
         "action": {
             "type": "Click"
         }
+    },
+    "囚笼排行榜标题": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [320, 74, 332, 60],
+                "expected": "^TOP\\s*99"
+            }
+        }
+    },
+    "囚笼排行榜讨伐总值": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [984, 146, 232, 124],
+                "expected": ["讨伐总值", "討伐總值"]
+            }
+        }
+    },
+    "关闭囚笼排行榜": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["囚笼排行榜标题", "囚笼排行榜讨伐总值", "返回_文字"],
+                "box_index": 2
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ClickAnchor",
+                "custom_action_param": {"position": "left", "x": -35}
+            }
+        },
+        "max_hit": 1,
+        "next": [],
+        "on_error": []
     },
     "打开幻痛囚笼": {
         "recognition": {

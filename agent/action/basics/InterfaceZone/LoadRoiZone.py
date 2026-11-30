@@ -124,7 +124,10 @@ class LoadRoiZone(CustomAction):
             try:
                 size = hud_screen_size
                 if size is None:
-                    image = getattr(context.tasker.controller, "cached_image", None)
+                    try:
+                        image = getattr(context.tasker.controller, "cached_image", None)
+                    except RuntimeError as exc:
+                        raise HudRoiCalibrationError("hud_screen_geometry_unavailable") from exc
                     shape = getattr(image, "shape", ())
                     if len(shape) != 3 or shape[2] != 3:
                         raise HudRoiCalibrationError("hud_screen_geometry_unavailable")

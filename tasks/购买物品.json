@@ -63,6 +63,7 @@
                                 "daily_progress_key": "购买物品/武器设计草稿-宿舍商店"
                             },
                             "next": [
+                                "D14稀有道具兑换页",
                                 "遣测商店内部",
                                 "[JumpBack]关闭奖励",
                                 "[JumpBack]打开遣测商店",
@@ -75,6 +76,81 @@
                             "attach": {
                                 "daily_progress_key": "购买物品/武器设计草稿-宿舍商店"
                             }
+                        },
+                        "D14稀有道具兑换页": {
+                            "recognition": {
+                                "type": "And",
+                                "param": {
+                                    "all_of": ["遣测商店内部", "D14稀有道具兑换文字", "D14稀有道具兑换选中背景"]
+                                }
+                            },
+                            "next": [
+                                "D14打开武器涂装设计图",
+                                "[JumpBack]D14滑动遣测商品",
+                                "[JumpBack]意外点击_商店物品",
+                                "返回主菜单"
+                            ]
+                        },
+                        "D14稀有道具兑换文字": {
+                            "recognition": {
+                                "type": "OCR",
+                                "param": {
+                                    "roi": [65, 525, 160, 43],
+                                    "expected": ["^稀有道具兑换$", "^稀有道具兌換$"]
+                                }
+                            }
+                        },
+                        "D14稀有道具兑换选中背景": {
+                            "recognition": {
+                                "type": "ColorMatch",
+                                "param": {
+                                    "roi": [238, 533, 26, 26],
+                                    "method": 4,
+                                    "lower": [35, 52, 75],
+                                    "upper": [70, 100, 135],
+                                    "count": 120
+                                }
+                            }
+                        },
+                        "D14武器涂装设计图商品名": {
+                            "recognition": {
+                                "type": "OCR",
+                                "param": {
+                                    "roi": [313, 335, 912, 50],
+                                    "expected": ["^武器涂装设计图$", "^武器塗裝設計圖$"]
+                                }
+                            }
+                        },
+                        "D14打开武器涂装设计图": {
+                            "recognition": {
+                                "type": "And",
+                                "param": {
+                                    "all_of": ["D14稀有道具兑换页", "D14武器涂装设计图商品名"],
+                                    "box_index": 1
+                                }
+                            },
+                            "action": {
+                                "type": "Click",
+                                "param": {"target_offset": [0, 75, 0, -12]}
+                            },
+                            "post_delay": 1500,
+                            "next": ["错误购买", "购买_宿舍"]
+                        },
+                        "D14滑动遣测商品": {
+                            "recognition": {
+                                "type": "And",
+                                "param": {"all_of": ["D14稀有道具兑换页"]}
+                            },
+                            "action": {
+                                "type": "Swipe",
+                                "param": {
+                                    "begin": [900, 488, 1, 1],
+                                    "end": [607, 488, 1, 1],
+                                    "duration": 1200
+                                }
+                            },
+                            "max_hit": 1,
+                            "post_delay": 700
                         },
                         "推荐物品": {
                             "recognition": {
@@ -114,7 +190,8 @@
                                 "param": {
                                     "all_of": [
                                         "识别宿舍购买按钮",
-                                        "识别D14购买意图"
+                                        "识别D14购买意图",
+                                        "购买_宿舍_武器涂装设计图"
                                     ],
                                     "box_index": 0
                                 }
