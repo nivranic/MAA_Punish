@@ -209,3 +209,26 @@ else:
     raise AssertionError("returned an ACK binding after broken stdout")
 ''', audit_settings())
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("audit", [False, True])
+def test_role_actions_startup_log_survives_module_import(tmp_path, audit):
+    result = run_agent_script(tmp_path, '''
+from action.combat.config.validate_config import validate_role_actions
+assert validate_role_actions()
+''', audit_settings() if audit else None)
+    assert result.returncode == 0, result.stderr
+    message = "ROLE_ACTIONS 配置校验通过"
+    logs = list((tmp_path / "debug").glob("custom_*.log"))
+    if audit:
+        events = [json.loads(line) for line in result.stdout.splitlines()]
+        event, = [event for event in events if message in event["message"]]
+        assert event["session_id"] == SESSION_ID
+        assert event["sequence"] > 0
+        assert event["stream_id"]
+        assert logs == []
+    else:
+        assert message in result.stdout
+        assert "maa_punish_audit" not in result.stdout
+        log, = logs
+        assert message in log.read_text(encoding="utf-8")

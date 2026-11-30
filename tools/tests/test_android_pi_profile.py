@@ -29,6 +29,8 @@ class RealProfileTest(unittest.TestCase):
         residue = (
             "agent/.mimosa/hook-state/sess.json",
             "agent/.mimosa/hook-state/sess.baseline/abc.source",
+            "agent/.dev-state-session",
+            "agent/.dev-state/session/config.json",
             "agent/pytest-cache/v/cache/nodeids",
             "agent/build-debug/pc-map-policy-tests/case/x.json",
             "agent/.pytest_cache/x",

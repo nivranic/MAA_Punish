@@ -154,7 +154,9 @@ def test_actual_merged_purchase_options_cannot_restore_unguarded_click(tmp_path,
         assert first["param"]["target"] == [643, 671, 1, 1]
         assert nodes["购买_宿舍"]["attach"]["audit_quantity_role"] == {"case_id": "D14", "role": "skip_max_in_audit"}
         assert nodes["购买_宿舍"]["recognition"]["param"]["all_of"] == ["购买_宿舍_武器涂装设计图"]
-        assert nodes["点击购买_宿舍"]["recognition"]["param"]["all_of"] == ["识别宿舍购买按钮", "识别D14购买意图"]
+        final_recognition = nodes["点击购买_宿舍"]["recognition"]["param"]
+        assert final_recognition["all_of"] == ["识别宿舍购买按钮", "识别D14购买意图", "购买_宿舍_武器涂装设计图"]
+        assert final_recognition["box_index"] == 0
     else:
         assert first["type"] == "DoNothing"
     assert [item["name"] for item in nodes["购买_宿舍"]["next"]] == ["错误购买", "点击购买_宿舍"]
