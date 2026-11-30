@@ -254,13 +254,16 @@ def attempt_switch_to_color(
             break
         click = context.tasker.controller.post_click(qte_x, qte_y)
         click.wait()
+        # Query the terminal status immediately: the agent-side controller API
+        # must not be asked about a job id after later captures/recognitions.
+        click_ok = click.succeeded
 
         image = capture_frame(context, combat)
         if is_switch_arrived(context, image, target_cls, **arrival_kwargs):
             logger.debug("切人到位: %s (%s)", target, target_cls)
             return True
         if (
-            expected_bench and click.succeeded
+            expected_bench and click_ok
             and set(detect_visible_team_colors(context, image)) == expected_bench
         ):
             if blocked() or time.monotonic() >= deadline:
