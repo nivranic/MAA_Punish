@@ -1216,7 +1216,6 @@
             "[JumpBack]进入物归新主_矩阵循生",
             "[JumpBack]异度投影_矩阵循生",
             "[JumpBack]对话事件_矩阵循生",
-            "[JumpBack]矩阵循生_事件尾声离开",
             // 2026-11-19 seg126 破案：事件主页（选项+决定锚可见）主轮询无牌可打是
             // seg115/124 死因（裸决定=toast 拦截，见 Event 事件检视 注释）。挂
             // 事件选项 提供自愈路径：有选项则点选再由其 next=[决定] 收尾；无选项
@@ -2804,5 +2803,19 @@
             "type": "Click"
         },
         "post_delay": 1000
+    },
+    // 矩阵循生身份校验失败的硬停（StopTask）。R03 守卫要求该节点必须**同时**定义在
+    // tasks/矩阵循生.json 的 pipeline_override 里（自包含的本地停止点，见 agent/tests/test_r03_identity_guard.py），
+    // 这里保留一份同内容定义只为让 maa-checker 认它是已知任务；两处必须保持一致。
+    "矩阵循生_身份拒绝停止": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "StopTask"
+        },
+        "next": [],
+        "on_error": [],
+        "enabled": true
     }
 }

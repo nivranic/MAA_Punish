@@ -211,9 +211,8 @@
             "[JumpBack]关闭奖励",
             "停止任务"
         ],
-        "on_error": [
-            "停止任务"
-        ]
+        // 停止任务已在 next 末位；同一节点里再挂一次会被 maa-checker 判 Duplicate route。
+        "on_error": []
     },
     "从战斗中返回": {
         "recognition": {
