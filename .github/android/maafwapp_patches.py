@@ -561,3 +561,109 @@ PATCHES += (
 ''',
     ),
 )
+
+
+# GitHub 发布包下载改走 https://gh-proxy.com/（设置页开关；2026-12-01 真机实测 206/0.93s）
+_PATCH_GH_PROXY = (
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/AppSettings.kt',
+        '    @PrefKey(default = "MIRRORCHYAN")\n    val updateSource: String = "MIRRORCHYAN",\n',
+        '    @PrefKey(default = "MIRRORCHYAN")\n    val updateSource: String = "MIRRORCHYAN",\n\n    /** GitHub 发布产物下载是否走 `https://gh-proxy.com/` 加速；只影响 github.com 的下载地址，版本清单仍直连 */\n    @PrefKey(default = "false")\n    val updateGhProxy: String = "false",\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsGateway.kt',
+        '    val updateSource: StateFlow<UpdateSource>\n    suspend fun setUpdateSource(source: UpdateSource)\n',
+        '    val updateSource: StateFlow<UpdateSource>\n    suspend fun setUpdateSource(source: UpdateSource)\n\n    /** GitHub 发布产物下载改走 `https://gh-proxy.com/`；只改下载地址，不改版本清单 */\n    val updateGhProxy: StateFlow<Boolean>\n    suspend fun setUpdateGhProxy(enabled: Boolean)\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt',
+        '    private val _updateSource = MutableStateFlow(parseUpdateSource(defaults.updateSource))\n    override val updateSource: StateFlow<UpdateSource> = _updateSource.asStateFlow()\n',
+        '    private val _updateSource = MutableStateFlow(parseUpdateSource(defaults.updateSource))\n    override val updateSource: StateFlow<UpdateSource> = _updateSource.asStateFlow()\n\n    private val _updateGhProxy = MutableStateFlow(defaults.updateGhProxy.toBoolean())\n    override val updateGhProxy: StateFlow<Boolean> = _updateGhProxy.asStateFlow()\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt',
+        '                _updateSource.value = parseUpdateSource(s.updateSource)\n',
+        '                _updateSource.value = parseUpdateSource(s.updateSource)\n                _updateGhProxy.value = s.updateGhProxy.toBoolean()\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt',
+        '                    updateSource to AppSettings::updateSource,\n',
+        '                    updateSource to AppSettings::updateSource,\n                    updateGhProxy to AppSettings::updateGhProxy,\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt',
+        '    override suspend fun setAutoDownloadUpdate(enabled: Boolean): Unit = with(AppSettingsSchema) {\n        context.dataStore.edit { it[autoDownloadUpdate] = enabled.toString() }\n    }\n',
+        '    override suspend fun setAutoDownloadUpdate(enabled: Boolean): Unit = with(AppSettingsSchema) {\n        context.dataStore.edit { it[autoDownloadUpdate] = enabled.toString() }\n    }\n\n    override suspend fun setUpdateGhProxy(enabled: Boolean): Unit = with(AppSettingsSchema) {\n        context.dataStore.edit { it[updateGhProxy] = enabled.toString() }\n    }\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/SettingsContracts.kt',
+        '    val updateSource: UpdateSource = UpdateSource.MIRRORCHYAN,\n',
+        '    val updateSource: UpdateSource = UpdateSource.MIRRORCHYAN,\n    /** GitHub 发布产物下载是否走 gh-proxy 加速 */\n    val ghProxyEnabled: Boolean = false,\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/SettingsContracts.kt',
+        '    data class SetAutoDownloadUpdate(val enabled: Boolean) : SettingsIntent\n',
+        '    data class SetAutoDownloadUpdate(val enabled: Boolean) : SettingsIntent\n\n    /** GitHub 下载改走 `https://gh-proxy.com/` */\n    data class SetGhProxyEnabled(val enabled: Boolean) : SettingsIntent\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/SettingsViewModel.kt',
+        '    }.combine(appSettings.autoDownloadUpdate) { base, autoDownload ->\n        base.copy(autoDownloadUpdate = autoDownload)\n    }\n',
+        '    }.combine(appSettings.autoDownloadUpdate) { base, autoDownload ->\n        base.copy(autoDownloadUpdate = autoDownload)\n    }.combine(appSettings.updateGhProxy) { base, ghProxy ->\n        base.copy(ghProxyEnabled = ghProxy)\n    }\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/SettingsViewModel.kt',
+        '            is SettingsIntent.SetAutoDownloadUpdate -> viewModelScope.launch {\n                if (updateSettingsLocked()) return@launch\n                appSettings.setAutoDownloadUpdate(intent.enabled)\n            }\n',
+        '            is SettingsIntent.SetAutoDownloadUpdate -> viewModelScope.launch {\n                if (updateSettingsLocked()) return@launch\n                appSettings.setAutoDownloadUpdate(intent.enabled)\n            }\n\n            is SettingsIntent.SetGhProxyEnabled -> viewModelScope.launch {\n                if (updateSettingsLocked()) return@launch\n                appSettings.setUpdateGhProxy(intent.enabled)\n            }\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt',
+        '/** 只剩启动自检与自动下载两个开关；源/渠道/CDK 与检查、下载入口在首页的更新卡 */\n',
+        '/** 三个开关：启动自检、自动下载、GitHub 下载走 gh-proxy；源/渠道/CDK 与检查、下载入口在首页的更新卡 */\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/ui/settings/SettingsScreen.kt',
+        '        Text(\n            text = stringResource(R.string.settings_update_auto_download_desc),\n            style = MaterialTheme.typography.bodySmall,\n            color = MaterialTheme.colorScheme.onSurfaceVariant,\n        )\n    }\n}\n',
+        '        Text(\n            text = stringResource(R.string.settings_update_auto_download_desc),\n            style = MaterialTheme.typography.bodySmall,\n            color = MaterialTheme.colorScheme.onSurfaceVariant,\n        )\n        SettingSearchTarget(SettingAnchors.UPDATE_GH_PROXY) {\n            MaaSwitchRow(\n                label = stringResource(R.string.settings_update_gh_proxy),\n                checked = update.ghProxyEnabled,\n                enabled = settingsEnabled,\n                onCheckedChange = { onSettingsIntent(SettingsIntent.SetGhProxyEnabled(it)) },\n            )\n        }\n        Text(\n            text = stringResource(R.string.settings_update_gh_proxy_desc),\n            style = MaterialTheme.typography.bodySmall,\n            color = MaterialTheme.colorScheme.onSurfaceVariant,\n        )\n    }\n}\n',
+    ),
+    (
+        'app/src/test/java/com/aliothmoon/maafw/settings/FakeAppSettingsGateway.kt',
+        '    override suspend fun setUpdateSource(source: UpdateSource) {\n        updateSource.value = source\n    }\n',
+        '    override suspend fun setUpdateSource(source: UpdateSource) {\n        updateSource.value = source\n    }\n\n    override val updateGhProxy = MutableStateFlow(false)\n\n    override suspend fun setUpdateGhProxy(enabled: Boolean) {\n        updateGhProxy.value = enabled\n    }\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/settings/search/SettingSearch.kt',
+        '    const val AUTO_DOWNLOAD_UPDATE = "update.auto_download"\n',
+        '    const val AUTO_DOWNLOAD_UPDATE = "update.auto_download"\n    const val UPDATE_GH_PROXY = "update.gh_proxy"\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/di/UpdateModule.kt',
+        'import com.aliothmoon.maafw.update.GitHubReleasesApi\n',
+        'import com.aliothmoon.maafw.settings.AppSettingsManager\nimport com.aliothmoon.maafw.update.GitHubReleasesApi\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/di/UpdateModule.kt',
+        '    single { OkHttpUpdateDownloader(get()) }\n',
+        '    single { OkHttpUpdateDownloader(get()) { get<AppSettingsManager>().updateGhProxy.value } }\n',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/update/OkHttpUpdateDownloader.kt',
+        'class OkHttpUpdateDownloader(\n    private val helper: HttpClientHelper,\n) {',
+        'class OkHttpUpdateDownloader(\n    private val helper: HttpClientHelper,\n    /** 设置页「GitHub 下载走 gh-proxy」开关的实时值；每次下载现读，改设置不必重建单例 */\n    private val ghProxyEnabled: () -> Boolean = { false },\n) {',
+    ),
+    (
+        'app/src/main/java/com/aliothmoon/maafw/update/OkHttpUpdateDownloader.kt',
+        '        val url = try {\n            update.downloadUrl.toHttpUrl()\n        } catch (_: IllegalArgumentException) {',
+        '        val downloadUrl = if (ghProxyEnabled()) ghProxyUrl(update.downloadUrl) else update.downloadUrl\n        val url = try {\n            downloadUrl.toHttpUrl()\n        } catch (_: IllegalArgumentException) {',
+    ),
+    (
+        'app/src/main/res/values/strings.xml',
+        '    <string name="settings_update_auto_download">',
+        '    <string name="settings_update_gh_proxy">GitHub 下载走 gh-proxy</string>\n    <string name="settings_update_gh_proxy_desc">开启后 GitHub 发布包改从 https://gh-proxy.com/ 下载；版本清单仍直连</string>\n    <string name="settings_update_auto_download">',
+    ),
+    (
+        'app/src/main/res/values-en/strings.xml',
+        '    <string name="settings_update_auto_download">',
+        '    <string name="settings_update_gh_proxy">Download GitHub releases via gh-proxy</string>\n    <string name="settings_update_gh_proxy_desc">When on, release packages download through https://gh-proxy.com/; the version manifest still uses the direct endpoint</string>\n    <string name="settings_update_auto_download">',
+    ),
+)
+PATCHES = PATCHES + _PATCH_GH_PROXY
