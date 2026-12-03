@@ -344,6 +344,9 @@ def test_mapping_gates_only_map_settlement_and_drops_the_currency_retry():
         "[JumpBack]点击空白处关闭",
         "[JumpBack]作战开始",
         "[JumpBack]意外点击_物品详情",
+        # 战败后游戏回到入口页，而上面这些项没有一个能回到入口页；补一次重开。
+        # 它是 jump-back，点完入口页后下一跳从表头重来，编成页的「作战开始」就能接上。
+        "[JumpBack]历战映射_重新开始",
     ]
     assert "开始挑战_点击丢失" not in mapping
     assert start["on_error"] == gate["on_error"] == ["作战启动_终止"]
