@@ -436,8 +436,14 @@ def test_mapping_battle_start_override_keeps_proven_budget():
     # The rerun with max_hit=20 plus a [JumpBack]返回 fallback passed on the
     # real device (eight battles, one start each, zero idle taps); keep it.
     assert override["点击作战开始"]["max_hit"] == 20
+    # 12-03 14:21 on the device: a click on the formation page landed back on
+    # the entry page, the shared chain judged "still on the prep page" and
+    # terminated the whole task. The mapping override has to re-enter through
+    # its own entry node instead.
+    assert override["点击作战开始"]["on_error"] == ["开始挑战"]
     war = jsonc.loads((PIPELINE / "War_Zone.jsonc").read_text(encoding="utf-8"))
     assert override["作战开始"]["next"] == [*war["作战开始"]["next"], "[JumpBack]返回"]
+    assert war["点击作战开始"]["on_error"] == ["作战启动_终止"]
 
 
 @pytest.mark.parametrize("page", ["settlement", "battle", "unknown"])
