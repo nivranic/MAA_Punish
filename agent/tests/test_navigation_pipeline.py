@@ -36,6 +36,19 @@ def test_activity_overview_return_accepts_both_layouts_with_page_guards():
     assert node["action"]["param"]["target"] == [78, 36]
 
 
+def test_cage_slot_nodes_search_the_whole_team_row():
+    # 2026-12-04 实录（台账 §2.621）：空位落在左侧蓝区，而黄色位节点当时
+    # 只有右侧窄 ROI，于是 11 秒空转后判失败。两个空位节点都须覆盖整行，
+    # 谁空谁被点开，不能把色位和屏幕位置写死。
+    selection = jsonc.loads((PIPELINE / "Role_Selection.jsonc").read_text(encoding="utf-8"))
+    full_row = [186, 292, 942, 280]
+    for node in ("打开蓝色位置", "打开黄色位置"):
+        param = selection[node]["recognition"]["param"]
+        assert param["roi"] == full_row, node
+        assert param["template"] == "幻痛囚笼/队伍净空_蓝黄.png"
+        assert selection[node]["next"] == ["确认进入选人界面", node]
+
+
 @pytest.mark.parametrize("language", ["zh_TW", "ja_JP", "en_US"])
 def test_activity_label_localization_targets_the_ocr_node(language):
     localized = jsonc.loads(
