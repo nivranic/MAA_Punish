@@ -139,6 +139,8 @@ class CombatTask:
     FIELD_MIN_STAY = 5.0  # 上场后最少站场才可再切走（防抖）
     SWITCH_FAIL_COOLDOWN = 2.0
     SWITCH_VERIFY_TIMEOUT = 12.0
+    # 同一色位连续这么多次切不到，就认定本场切不动（多为该队员已阵亡）。
+    SWITCH_DEAD_AFTER_FAILURES = 2
     SWITCH_VERIFY_POLL = 0.05
     SWITCH_STUB = False
     SWITCH_DISABLED = False
@@ -237,6 +239,11 @@ class CombatTask:
         self._switch_attempt_cooldown: float = 0.0
         self._role_swap_cd_until: dict[str, float] = {}
         self._r3_defeated_colors: set[str] = set()
+        # 幻痛囚笼实录（台账 §2.622）：队员阵亡后游戏自动换人，但轮转仍按原色位
+        # 想切回去，QTE 点 12 秒切不动，一场战斗被这样白烧四次。同一色位连续
+        # 失败到阈值后本场不再尝试，等下一场重新给机会。
+        self._switch_dead_colors: set[str] = set()
+        self._switch_fail_streak: dict[str, int] = {}
         self._r3_living_identity: tuple[str, int, float] | None = None
         self.current_field_since: float = 0.0
 
@@ -1241,6 +1248,14 @@ class CombatTask:
             self.logger.info("R03 切人跳过: %s 本场已确认阵亡", target)
             return False
 
+        if target in self._switch_dead_colors:
+            self.logger.debug(
+                "切人跳过: %s 本场连续 %d 次切不动，不再尝试",
+                target,
+                self._switch_fail_streak.get(target, 0),
+            )
+            return False
+
         if target == self.team.current.upper():
             return False
 
@@ -1303,6 +1318,8 @@ class CombatTask:
             elapsed = time.monotonic() - switch_started
             self.last_switch_attempt_time = time.monotonic()
             self._switch_attempt_cooldown = self.switch_fail_cooldown
+            streak = self._switch_fail_streak.get(target, 0) + 1
+            self._switch_fail_streak[target] = streak
             self.logger.info(
                 "切人失败: %.1fs/%.1fs 内未切到 %s (%s)，继续当前角色（重试 CD %.0fs）",
                 elapsed,
@@ -1311,8 +1328,17 @@ class CombatTask:
                 target_cls,
                 self.switch_fail_cooldown,
             )
+            if streak >= self.SWITCH_DEAD_AFTER_FAILURES:
+                self._switch_dead_colors.add(target)
+                self.logger.info(
+                    "切人放弃: %s 本场连续 %d 次切不到，剩余战斗不再尝试该色位",
+                    target,
+                    streak,
+                )
             return False
 
+        self._switch_fail_streak.pop(target, None)
+        self._switch_dead_colors.discard(target)
         now = time.monotonic()
         if attacker is not None:
             outgoing = attacker.color.upper()
@@ -1416,6 +1442,8 @@ class CombatTask:
         self._switch_attempt_cooldown = 0.0
         self._role_swap_cd_until = {}
         self._r3_defeated_colors.clear()
+        self._switch_dead_colors.clear()
+        self._switch_fail_streak.clear()
         self._r3_living_identity = None
         self.current_field_since = 0.0
         self._hp_zero_since = None

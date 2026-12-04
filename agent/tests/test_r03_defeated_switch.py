@@ -204,3 +204,32 @@ def test_missing_bench_badge_needs_all_remaining_identity_evidence(monkeypatch, 
     assert combat._reconcile_r3_field_color(combat.roles["R"], display_name, "GeneralFight", combat.frame) is False
     assert combat.team.current == "R"
     assert not combat.context.actions and not combat.context.tasker.controller.clicks
+
+def test_repeated_switch_timeout_stops_targeting_that_color(monkeypatch):
+    """幻痛囚笼实录（台账 §2.622）：同一色位连切两次都超时，本场不再烧 12 秒窗口。"""
+    context = FakeContext()
+    publish_team_roster(context, {"R": "Pianissimo", "B": "Dirge", "Y": "Arete"},
+                        role_names={"R": "赛琳娜·希声", "B": "涅缇娅·亡歌", "Y": "罗塞塔·极锋"})
+    combat = CombatTask(context, CombatCheck())
+    combat.team = TeamSnapshot("Pianissimo", "Arete", "Dirge", current="Y")
+    combat.roles = {color: create_role(combat, color, combat.team.cls_at(color))
+                    for color in combat.team.filled_colors()}
+    attempts = []
+    monkeypatch.setattr(session, "attempt_switch_to_color",
+                        lambda *a, **kw: attempts.append(a[1]) or False)
+    monster = 0.0
+    monkeypatch.setattr(session.time, "monotonic", lambda: monster)
+
+    assert combat.switch_to_color("R") is False
+    assert combat.switch_to_color("R") is False
+    assert combat._switch_dead_colors == {"R"}
+    assert combat.switch_to_color("R") is False
+    assert attempts == ["R", "R"], "第三次不该再发 QTE 窗口"
+    assert combat._switch_fail_streak["R"] == 2
+
+    combat.switch_to_color("B")
+    assert "B" not in combat._switch_dead_colors
+    combat._clear_combat_state(log_end=False)
+    assert combat._switch_dead_colors == set()
+    assert combat._switch_fail_streak == {}
+
