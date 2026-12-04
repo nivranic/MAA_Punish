@@ -134,6 +134,8 @@ class CombatTask:
     SLEEP_CHECK_INTERVAL = 0.0
     WAIT_POLL_INTERVAL = 0.2
     COMBAT_UI_LOST_TIMEOUT = 8.0
+    # UI 丢失时存一张结算页取证图；节点在 Common/ 里，动作是既有 ScreenShot。
+    UI_LOST_SCREENSHOT_NODE = "战斗UI丢失_截图"
     HP_ZERO_TIMEOUT = 5.0
     SWITCH_COOLDOWN = 15.0  # 离场后再上场 CD（每色位独立）
     FIELD_MIN_STAY = 5.0  # 上场后最少站场才可再切走（防抖）
@@ -244,6 +246,7 @@ class CombatTask:
         # 失败到阈值后本场不再尝试，等下一场重新给机会。
         self._switch_dead_colors: set[str] = set()
         self._switch_fail_streak: dict[str, int] = {}
+        self._ui_lost_frame_saved = False
         self._r3_living_identity: tuple[str, int, float] | None = None
         self.current_field_since: float = 0.0
 
@@ -1444,6 +1447,7 @@ class CombatTask:
         self._r3_defeated_colors.clear()
         self._switch_dead_colors.clear()
         self._switch_fail_streak.clear()
+        self._ui_lost_frame_saved = False
         self._r3_living_identity = None
         self.current_field_since = 0.0
         self._hp_zero_since = None
@@ -1495,8 +1499,20 @@ class CombatTask:
                 lost_elapsed,
                 self.combat_ui_lost_timeout,
             )
+            self._dump_ui_lost_frame()
             return "combat_ui_lost"
         return ""
+
+    def _dump_ui_lost_frame(self) -> None:
+        """战斗 UI 丢失那一帧多半是结算/失败页：让 ScreenShot 节点存一张到 pi/debug，
+        供之后做「真胜利/真失败」识别模板。每场最多一张，失败只记警告。"""
+        if self._ui_lost_frame_saved:
+            return
+        self._ui_lost_frame_saved = True
+        try:
+            self.context.run_task(self.UI_LOST_SCREENSHOT_NODE)
+        except Exception as exc:
+            self.logger.warning("战斗UI丢失截图失败: %s", exc)
 
     def observe_hold_state(
         self, image: Any, *, same_frame_hp: tuple[FrameMetadata, HpObservation] | None = None,

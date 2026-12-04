@@ -98,3 +98,21 @@ def test_explicit_exit_does_not_wait_for_the_missing_hud_budget(monkeypatch, cas
     else:
         check.overlay = "confirmed exit"
     assert combat._check_combat_presence() == "outer_interface"
+
+def test_ui_lost_dumps_one_result_frame_per_battle(monkeypatch):
+    """战斗 UI 丢失那一帧要留一张取证图（每场一张），供之后做胜负识别。"""
+    clock, check, combat = setup(monkeypatch, False)
+    check.visible = False
+    assert combat._check_combat_presence() == ""
+    clock[0] += 8.0
+    assert combat._check_combat_presence() == "combat_ui_lost"
+    entries = [call["entry"] for call in combat.context.run_task_calls]
+    assert entries == ["战斗UI丢失_截图"]
+    assert combat._ui_lost_frame_saved is True
+    clock[0] += 1.0
+    check.visible = False
+    combat._check_combat_presence()
+    assert [call["entry"] for call in combat.context.run_task_calls] == ["战斗UI丢失_截图"]
+    combat._clear_combat_state(log_end=False)
+    assert combat._ui_lost_frame_saved is False
+

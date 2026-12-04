@@ -598,5 +598,22 @@
                 "index": -1
             }
         }
+    },
+    // 战斗 UI 丢失那一帧：多为结算/失败页。CombatTask 在判 combat_ui_lost 时
+    // 调一次，用既有 ScreenShot 动作把画面存到 pi/debug，供之后做胜负识别模板。
+    "战斗UI丢失_截图": {
+        "recognition": {
+            "type": "DirectHit",
+            "param": {}
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ScreenShot",
+                "custom_action_param": {
+                    "type": "combat_ui_lost"
+                }
+            }
+        }
     }
 }
