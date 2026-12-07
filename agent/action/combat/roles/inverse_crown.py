@@ -62,7 +62,9 @@ _BURST_HOLD_MS = 3000
 _CHARGED_SLASH_MS = 4000
 _TAP_CAST_MAX = 6
 _SINGLE_PREPARE_TIMEOUT = 30.0
-_SINGLE_FINISH_TIMEOUT = 15.0
+# 2026-12-07 囚笼 A 区地狱首战：技能 2 s 松手后 15 s 内 HUD 没回来，预算耗尽抛 CombatInputError，
+# 失效保护顺手停掉了整条任务链。本阶段只观察、不发输入，预算放到 45 s；演出实际时长等连续录像标定。
+_SINGLE_FINISH_TIMEOUT = 45.0
 _SINGLE_SKILL_HOLD_SECONDS = 2.0
 
 # Budgets for the experimental signal-driven consumer. The live single-target
