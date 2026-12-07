@@ -123,8 +123,9 @@ def test_hell_zero_score_reaches_prepare_without_becoming_completed(tmp_path, or
     assert results["作战准备"]["hit"] is True
     for node in ("是最终难度但是没有分数", "没打满", "囚笼_A区地狱_第1次", "囚笼_A区地狱_失败停止"):
         assert results[node]["hit"] is expected_hit, node
+    # 离区只认「停在地狱页」：零分页照样算走完一轮；旧 ROI 读不到页眉时离区也不成立。
     for node in ("A区退出", "B区退出", "C区退出"):
-        assert results[node]["hit"] is False, node
+        assert results[node]["hit"] is expected_hit, node
 
 
 @pytest.mark.parametrize("omit", ["hell_zero", "prepare_button"])
@@ -133,6 +134,7 @@ def test_missing_required_pixels_does_not_match_ready_to_fight(tmp_path, omit):
     assert results["没打满"]["hit"] is False
     assert results["检查是否是最终难度"]["hit"] is (omit != "hell_zero")
     assert results["作战准备"]["hit"] is (omit != "prepare_button")
+    # 离区要同时看到作战准备与地狱页眉：缺页眉或缺按钮都不成立。
     for node in ("A区退出", "B区退出", "C区退出"):
         assert results[node]["hit"] is False, node
 
