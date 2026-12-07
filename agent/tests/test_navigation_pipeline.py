@@ -312,7 +312,7 @@ def _entry_next(war, parent):
 @pytest.mark.parametrize(
     ("parent", "later"),
     [("纷争战区", "纷争战区内部"),
-     ("纷争战区内部", "[JumpBack]首通未完成"),
+     ("纷争战区内部", "[JumpBack]战区实战_第1次"),
      ("首通未完成", "战斗准备")],
 )
 def test_war_zone_closes_profile_modal_before_map_actions(parent, later):
@@ -360,6 +360,8 @@ def test_mapping_gates_only_map_settlement_and_drops_the_currency_retry():
         # 战败后游戏回到入口页，而上面这些项没有一个能回到入口页；补一次重开。
         # 它是 jump-back，点完入口页后下一跳从表头重来，编成页的「作战开始」就能接上。
         "[JumpBack]历战映射_重新开始",
+        # 重开节点最多命中两次；用完后仍站在入口页，就由它停任务并留痕。
+        "历战映射_重试耗尽",
     ]
     assert "开始挑战_点击丢失" not in mapping
     assert start["on_error"] == gate["on_error"] == ["作战启动_终止"]

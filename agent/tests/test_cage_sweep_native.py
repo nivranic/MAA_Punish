@@ -23,16 +23,27 @@ NODES = jsonc.loads(CAGE.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("zone", "ABC")
-def test_each_room_checks_lower_layers_before_final_score_or_manual_battle(zone):
+def test_each_room_sweeps_or_skips_lower_layers_before_the_hell_battle(zone):
     branches = NODES[f"执行{zone}区"]["next"]
     expected = [
         f"[JumpBack]囚笼_{zone}区从骑士检查",
         "[JumpBack]囚笼_骑士完成切混沌",
         "[JumpBack]囚笼_混沌完成切地狱",
         "[JumpBack]囚笼_自动作战",
+        "[JumpBack]囚笼_骑士无扫荡跳过",
+        "[JumpBack]囚笼_混沌无扫荡跳过",
     ]
-    assert branches[:4] == expected
-    assert branches.index(expected[-1]) < branches.index("[JumpBack]没打满")
+    assert branches[:6] == expected
+    # 骑士/混沌只扫荡：没有扫荡也不再进入手动作战，实战只留给地狱档。
+    assert "[JumpBack]没打满" not in branches
+    assert NODES["没打满"]["recognition"]["param"]["all_of"] == ["是最终难度但是没有分数", "作战准备"]
+    assert "需要进行作战" not in NODES and "囚笼_扫荡转手动作战" not in NODES
+    attempts = [f"[JumpBack]囚笼_{zone}区地狱_第{index}次" for index in (1, 2, 3)]
+    assert branches[-4:-1] == attempts
+    assert all(NODES[name.replace("[JumpBack]", "")]["max_hit"] == 1 for name in attempts)
+    # 三次都没打出来后由它收尾；不带 [JumpBack]，否则 A 区的表留在栈里，走完 B、C 还会被弹回来。
+    assert branches[-1] == f"囚笼_{zone}区地狱_失败停止"
+    assert "max_hit" not in NODES[f"囚笼_{zone}区地狱_失败停止"]
     assert NODES[expected[0].replace("[JumpBack]", "")]["max_hit"] == 1
     assert NODES["囚笼_自动作战"]["max_hit"] == 6
     assert NODES["囚笼_确认扫荡"]["max_hit"] == 6
@@ -65,10 +76,65 @@ def test_selected_layer_scores_exclude_hell_and_positive_numbers_ending_in_zero(
         assert bool(re.search(pattern, text)) is expected
 
 
+@pytest.mark.parametrize(
+    ("text", "knight", "chaos"),
+    [
+        ("讨伐值0/93000", True, False),
+        ("讨伐值0/186000", False, True),
+        ("讨伐值20728/93000", False, False),
+        ("讨伐值21838/186000", False, False),
+        ("讨伐值10/186000", False, False),
+        ("讨伐值0/372000", False, False),
+    ],
+)
+def test_zero_score_names_only_the_selected_lower_layer(text, knight, chaos):
+    for name, expected in [("囚笼_骑士无分数", knight), ("囚笼_混沌无分数", chaos)]:
+        pattern = NODES[name]["recognition"]["param"]["expected"]
+        assert bool(re.search(pattern, text)) is expected
+
+
 @pytest.mark.parametrize("text,expected", [("6/6", True), ("1/6", True), ("0/6", False), ("16/6", False), ("", False)])
 def test_sweep_quota_requires_a_positive_count(text, expected):
     for name in ("囚笼_扫荡可用次数", "囚笼_扫荡确认次数"):
         assert bool(re.search(NODES[name]["recognition"]["param"]["expected"], text)) is expected
+
+
+def test_sweep_dialog_fallback_closes_instead_of_starting_a_manual_battle():
+    fallback = NODES["囚笼_扫荡不可用关闭"]
+    assert fallback["recognition"]["param"]["all_of"] == ["囚笼_自动战斗标题", "囚笼_手动作战文字"]
+    assert fallback["action"] == {"type": "Click", "param": {"target": [1200, 73]}}
+    assert fallback["next"] == ["囚笼_骑士无扫荡跳过", "囚笼_混沌无扫荡跳过"]
+    assert fallback["on_error"] == ["任务失败优雅退出"]
+    for name in ("囚笼_自动作战", "囚笼_确认扫荡"):
+        assert "囚笼_扫荡不可用关闭" in NODES[name]["next"]
+        assert "没打满" not in NODES[name]["next"]
+
+
+@pytest.mark.parametrize(
+    ("name", "zero_score", "next_layer_entry"),
+    [("囚笼_骑士无扫荡跳过", "囚笼_骑士无分数", "囚笼_混沌层入口"), ("囚笼_混沌无扫荡跳过", "囚笼_混沌无分数", "囚笼_地狱层入口")],
+)
+def test_skip_node_switches_to_the_next_layer_and_leaves_a_focus_trace(name, zero_score, next_layer_entry):
+    node = NODES[name]
+    assert node["recognition"]["param"]["all_of"] == ["作战准备", zero_score, next_layer_entry]
+    assert node["recognition"]["param"]["box_index"] == 2
+    assert node["action"] == {"type": "Click"}
+    # 节点名即留痕：跳过哪一档要从日志里能直接读出来。
+    assert node["focus"]["Node.Recognition.Succeeded"] == f"$focus.{name}"
+
+
+@pytest.mark.parametrize("zone,next_zone", [("A", "B"), ("B", "C")])
+def test_failed_hell_room_hands_over_like_a_completed_room(zone, next_zone):
+    stop = NODES[f"囚笼_{zone}区地狱_失败停止"]
+    assert stop["next"] == NODES[f"{zone}区退出"]["next"]
+    assert stop["next"][0] == f"检查{next_zone}区"
+    assert stop["focus"]["Node.Recognition.Succeeded"] == f"$focus.囚笼_{zone}区地狱_失败停止"
+
+
+def test_failed_hell_room_in_the_last_zone_claims_rewards_and_returns():
+    stop = NODES["囚笼_C区地狱_失败停止"]
+    assert stop["next"] == NODES["C区退出"]["next"]
+    assert stop["focus"]["Node.Recognition.Succeeded"] == "$focus.囚笼_C区地狱_失败停止"
 
 
 @pytest.mark.parametrize("language", ["zh_TW", "ja_JP", "en_US"])
@@ -92,34 +158,71 @@ class MemoryController(CustomController):
 
 @pytest.mark.parametrize("zone", "ABC")
 @pytest.mark.parametrize(
-    ("history", "quota", "initial_scores", "expected_sweeps", "expected_manual"),
+    # history=扫荡弹窗带历史分数；quota=自动作战剩余次数。
+    # 骑士/混沌：有扫荡就扫，没有就跳过（skips 记被跳过的层）；地狱实战，scores 是离区时的三层分数。
+    ("history", "quota", "initial_scores", "expected_sweeps", "expected_manual", "expected_scores", "expected_skips"),
     [
-        (True, 6, (0, 0, 0), 2, [2]),
-        (False, 6, (0, 0, 0), 0, [0, 1, 2]),
-        (True, 0, (0, 0, 0), 0, [0, 1, 2]),
-        (True, 1, (0, 0, 0), 1, [1, 2]),
-        (True, 6, (100, 0, 0), 1, [2]),
-        (True, 6, (100, 100, 100), 0, []),
-        (True, 6, (0, 0, 100), 2, []),
+        (True, 6, (0, 0, 0), 2, [2], (100, 100, 100), []),
+        (False, 6, (0, 0, 0), 0, [2], (0, 0, 100), [0, 1]),
+        (True, 0, (0, 0, 0), 0, [2], (0, 0, 100), [0, 1]),
+        (True, 1, (0, 0, 0), 1, [2], (100, 0, 100), [1]),
+        (True, 6, (100, 0, 0), 1, [2], (100, 100, 100), []),
+        (True, 6, (100, 100, 100), 0, [], (100, 100, 100), []),
+        (True, 6, (0, 0, 100), 2, [], (100, 100, 100), []),
     ],
 )
-def test_native_room_routes_sweeps_manual_battles_and_existing_scores(
-    tmp_path, zone, history, quota, initial_scores, expected_sweeps, expected_manual
+def test_native_room_sweeps_or_skips_lower_layers_and_fights_hell_only(
+    tmp_path, zone, history, quota, initial_scores, expected_sweeps, expected_manual, expected_scores, expected_skips
 ):
-    run_native_rooms(tmp_path, zone, history, quota, initial_scores, expected_sweeps, expected_manual)
+    run_native_rooms(
+        tmp_path, zone, history, quota, initial_scores, expected_sweeps, expected_manual,
+        expected_exit_scores=[expected_scores], expected_skips=expected_skips,
+    )
 
 
 @pytest.mark.parametrize(
-    ("quota", "expected_sweeps", "expected_manual"),
-    [(6, 6, [2, 2, 2]), (1, 1, [1, 2, 0, 1, 2, 0, 1, 2])],
+    ("quota", "expected_sweeps", "expected_manual", "expected_exit_scores", "expected_skips"),
+    [
+        (6, 6, [2, 2, 2], [(100, 100, 100)] * 3, []),
+        (1, 1, [2, 2, 2], [(100, 0, 100), (0, 0, 100), (0, 0, 100)], [1, 0, 1, 0, 1]),
+    ],
 )
-def test_native_three_rooms_share_the_sweep_budget(tmp_path, quota, expected_sweeps, expected_manual):
-    run_native_rooms(tmp_path, "ABC", True, quota, (0, 0, 0), expected_sweeps, expected_manual)
+def test_native_three_rooms_share_the_sweep_budget(tmp_path, quota, expected_sweeps, expected_manual, expected_exit_scores, expected_skips):
+    run_native_rooms(tmp_path, "ABC", True, quota, (0, 0, 0), expected_sweeps, expected_manual,
+                     expected_exit_scores=expected_exit_scores, expected_skips=expected_skips)
 
 
-def run_native_rooms(tmp_path, zones, history, quota, initial_scores, expected_sweeps, expected_manual):
-    state = {"page": "room", "layer": 2, "scores": list(initial_scores), "quota": quota, "room_index": 0}
-    actions, manual_layers, errors = [], [], []
+@pytest.mark.parametrize(
+    # hell_fails=地狱档先输几场再赢；输满三场就停止该关，不再有第四场。
+    ("hell_fails", "expected_manual", "expected_exits", "expected_exit_scores"),
+    [
+        (0, [2], ["A区退出"], [(100, 100, 100)]),
+        (1, [2, 2], ["A区退出"], [(100, 100, 100)]),
+        (2, [2, 2, 2], ["A区退出"], [(100, 100, 100)]),
+        (3, [2, 2, 2], ["囚笼_A区地狱_失败停止"], [(100, 100, 0)]),
+    ],
+)
+def test_native_hell_battle_retries_at_most_twice_then_stops_the_room(
+    tmp_path, hell_fails, expected_manual, expected_exits, expected_exit_scores
+):
+    run_native_rooms(tmp_path, "A", True, 6, (0, 0, 0), 2, expected_manual,
+                     expected_exit_scores=expected_exit_scores, expected_exits=expected_exits, hell_fails=hell_fails)
+
+
+def test_native_losing_every_hell_room_stops_each_room_after_three_attempts(tmp_path):
+    run_native_rooms(tmp_path, "ABC", True, 6, (0, 0, 0), 6, [2] * 9,
+                     expected_exit_scores=[(100, 100, 0)] * 3,
+                     expected_exits=[f"囚笼_{zone}区地狱_失败停止" for zone in "ABC"], hell_fails=3)
+
+
+def run_native_rooms(
+    tmp_path, zones, history, quota, initial_scores, expected_sweeps, expected_manual,
+    *, expected_exit_scores, expected_exits=None, expected_skips=(), hell_fails=0,
+):
+    expected_exits = expected_exits or [f"{zone}区退出" for zone in zones]
+    state = {"page": "room", "layer": 2, "scores": list(initial_scores), "quota": quota, "room_index": 0, "fights": 0}
+    actions, manual_layers, skips, exit_scores, errors = [], [], [], [], []
+    attempts = {f"囚笼_{zone}区地狱_第{index}次": 0 for zone in zones for index in (1, 2, 3)}
 
     class Page(CustomRecognition):
         def analyze(self, context, argv):
@@ -131,12 +234,15 @@ def run_native_rooms(tmp_path, zones, history, quota, initial_scores, expected_s
                 "不是最终难度": room and layer < 2,
                 "检查是否是最终难度": room and layer == 2,
                 "检查是否存在分数": room and layer == 2 and state["scores"][2] > 0,
+                "没有分数": room and layer == 2 and state["scores"][2] == 0,
                 "囚笼_骑士层入口": room,
                 "囚笼_混沌层入口": room,
                 "囚笼_地狱层入口": room,
                 "囚笼_骑士已有分数": room and layer == 0 and state["scores"][0] > 0,
                 "囚笼_混沌已有分数": room and layer == 1 and state["scores"][1] > 0,
                 "囚笼_低层无分数": room and layer < 2 and state["scores"][layer] == 0,
+                "囚笼_骑士无分数": room and layer == 0 and state["scores"][0] == 0,
+                "囚笼_混沌无分数": room and layer == 1 and state["scores"][1] == 0,
                 "囚笼_自动作战文字": room and layer < 2,
                 "囚笼_扫荡可用次数": room and state["quota"] > 0,
                 "囚笼_自动战斗标题": modal,
@@ -144,7 +250,6 @@ def run_native_rooms(tmp_path, zones, history, quota, initial_scores, expected_s
                 "囚笼_扫荡历史分数": modal and history,
                 "囚笼_扫荡确认次数": modal and state["quota"] > 0,
                 "囚笼_手动作战文字": modal,
-                "没打满": room and state["scores"][layer] == 0,
                 "囚笼作战程序": state["page"] == "manual",
             }
             return (10, 10, 20, 20) if matched.get(argv.node_name, False) else None
@@ -168,17 +273,42 @@ def run_native_rooms(tmp_path, zones, history, quota, initial_scores, expected_s
                     state["quota"] -= 1
                     state["scores"][state["layer"]] = 100
                     state["page"] = "room"
-                elif name in {"没打满", "囚笼_扫荡转手动作战"}:
+                elif name == "囚笼_扫荡不可用关闭":
+                    assert state["page"] == "modal"
+                    state["page"] = "room"
+                elif name == "囚笼_骑士无扫荡跳过":
+                    assert state["layer"] == 0 and state["scores"][0] == 0
+                    skips.append(0)
+                    state["layer"] = 1
+                elif name == "囚笼_混沌无扫荡跳过":
+                    assert state["layer"] == 1 and state["scores"][1] == 0
+                    skips.append(1)
+                    state["layer"] = 2
+                elif name in attempts:
+                    attempts[name] += 1
+                    assert state["layer"] == 2 and state["scores"][2] == 0
+                elif name == "没打满":
+                    assert state["layer"] == 2 and state["scores"][2] == 0
                     state["page"] = "manual"
                 elif name == "囚笼作战程序":
+                    assert state["layer"] == 2, "骑士/混沌不得实战"
                     manual_layers.append(state["layer"])
-                    state["scores"][state["layer"]] = 100
+                    state["fights"] += 1
+                    if state["fights"] > hell_fails:
+                        state["scores"][2] = 100
                     state["page"] = "room"
-                elif name == f"{zone}区退出" and state["room_index"] < len(zones) - 1:
-                    assert all(state["scores"])
-                    state["room_index"] += 1
-                    state["scores"] = list(initial_scores)
-                    state["layer"] = 2
+                elif name in {f"{zone}区退出", f"囚笼_{zone}区地狱_失败停止"}:
+                    assert state["layer"] == 2
+                    if name == f"{zone}区退出":
+                        assert state["scores"][2] > 0
+                    else:
+                        assert state["scores"][2] == 0 and state["fights"] == 3
+                    exit_scores.append(tuple(state["scores"]))
+                    if state["room_index"] < len(zones) - 1:
+                        state["room_index"] += 1
+                        state["scores"] = list(initial_scores)
+                        state["layer"] = 2
+                        state["fights"] = 0
                 return True
             except Exception as error:
                 errors.append(repr(error))
@@ -196,13 +326,15 @@ def run_native_rooms(tmp_path, zones, history, quota, initial_scores, expected_s
     assert controller.post_connection().wait().succeeded
     assert tasker.bind(resource, controller)
     override = deepcopy(NODES)
+    # 叶子识别换成内存页状态；没打满 / 无扫荡跳过 / 地狱按次 / 失败停止仍是生产 And 节点的真实组合。
     leaves = [
-        "作战准备", "不是最终难度", "检查是否是最终难度", "检查是否存在分数",
+        "作战准备", "不是最终难度", "检查是否是最终难度", "检查是否存在分数", "没有分数",
         "囚笼_骑士层入口", "囚笼_混沌层入口", "囚笼_地狱层入口",
         "囚笼_骑士已有分数", "囚笼_混沌已有分数", "囚笼_低层无分数",
+        "囚笼_骑士无分数", "囚笼_混沌无分数",
         "囚笼_自动作战文字", "囚笼_扫荡可用次数", "囚笼_自动战斗标题",
         "囚笼_执行扫荡文字", "囚笼_扫荡历史分数", "囚笼_扫荡确认次数",
-        "囚笼_手动作战文字", "没打满", "囚笼作战程序",
+        "囚笼_手动作战文字", "囚笼作战程序",
         "检查主界面2", "关闭难度说明", "战斗结束", "意外处理_进入作战界面", "挑战次数不足_弹窗",
     ]
     for name in leaves:
@@ -216,14 +348,18 @@ def run_native_rooms(tmp_path, zones, history, quota, initial_scores, expected_s
         })
     for name in [
         "囚笼_骑士完成切混沌", "囚笼_混沌完成切地狱",
-        "囚笼_自动作战", "囚笼_确认扫荡", "囚笼_扫荡转手动作战", "没打满", "囚笼作战程序",
+        "囚笼_自动作战", "囚笼_确认扫荡", "囚笼_扫荡不可用关闭",
+        "囚笼_骑士无扫荡跳过", "囚笼_混沌无扫荡跳过",
+        *attempts, "没打满", "囚笼作战程序",
     ]:
         override[name]["action"] = {"type": "Custom", "param": {"custom_action": "CageSweepAct"}}
     for index, zone in enumerate(zones):
-        for name in (f"囚笼_{zone}区从骑士检查", f"{zone}区退出"):
+        hand_over = [f"执行{zones[index + 1]}区"] if index + 1 < len(zones) else []
+        for name in (f"囚笼_{zone}区从骑士检查", f"{zone}区退出", f"囚笼_{zone}区地狱_失败停止"):
             override[name]["action"] = {"type": "Custom", "param": {"custom_action": "CageSweepAct"}}
         override[f"执行{zone}区"]["action"] = "DoNothing"
-        override[f"{zone}区退出"]["next"] = [f"执行{zones[index + 1]}区"] if index + 1 < len(zones) else []
+        override[f"{zone}区退出"]["next"] = hand_over
+        override[f"囚笼_{zone}区地狱_失败停止"]["next"] = hand_over
     override["囚笼作战程序"]["next"] = []
     try:
         job = tasker.post_task(f"执行{zones[0]}区", override).wait()
@@ -231,10 +367,20 @@ def run_native_rooms(tmp_path, zones, history, quota, initial_scores, expected_s
         assert job.succeeded
         assert actions.count("囚笼_确认扫荡") == expected_sweeps
         assert manual_layers == expected_manual
-        assert all(state["scores"])
+        assert skips == list(expected_skips)
+        assert exit_scores == [tuple(scores) for scores in expected_exit_scores]
         assert state["layer"] == 2
         names = [tasker.get_node_detail(node_id).name for node_id in job.get().node_id_list]
-        assert all(f"{zone}区退出" in names for zone in zones)
+        assert names[-1] == expected_exits[-1]
+        for zone, exit_node in zip(zones, expected_exits):
+            fights = sum(attempts[f"囚笼_{zone}区地狱_第{index}次"] for index in (1, 2, 3))
+            assert fights == len(expected_manual) // len(zones)
+            for index in (1, 2, 3):
+                assert (f"囚笼_{zone}区地狱_第{index}次" in names) is (index <= fights)
+            assert exit_node in names
+            assert (f"囚笼_{zone}区地狱_失败停止" in names) is (exit_node != f"{zone}区退出")
+        assert names.count("囚笼_骑士无扫荡跳过") == list(expected_skips).count(0)
+        assert names.count("囚笼_混沌无扫荡跳过") == list(expected_skips).count(1)
         assert "任务失败优雅退出" not in names
     finally:
         stop_and_wait_idle(tasker)

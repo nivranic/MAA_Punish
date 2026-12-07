@@ -144,9 +144,72 @@
             "[JumpBack]关闭战区玩家详情",
             "[JumpBack]意外点击_玩家详情",
             "[JumpBack]破纪录",
-            "[JumpBack]首通未完成",
+            "[JumpBack]战区实战_第1次",
+            "[JumpBack]战区实战_第2次",
+            "[JumpBack]战区实战_第3次",
+            "战区实战_失败停止",
             "首通已完成",
             "[JumpBack]战斗结束"
+        ]
+    },
+    "战区实战_第1次": {
+        // 首通实战最多开打三次（首打＋重试两次）：每个节点一次任务里只命中一次，用完后由「失败停止」接管。
+        "max_hit": 1,
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "首通未完成"
+                ]
+            }
+        },
+        "next": [
+            "首通未完成"
+        ]
+    },
+    "战区实战_第2次": {
+        "max_hit": 1,
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "首通未完成"
+                ]
+            }
+        },
+        "next": [
+            "首通未完成"
+        ]
+    },
+    "战区实战_第3次": {
+        "max_hit": 1,
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "首通未完成"
+                ]
+            }
+        },
+        "next": [
+            "首通未完成"
+        ]
+    },
+    "战区实战_失败停止": {
+        // 三次都没首通：停掉本任务并留痕，不换队、不再重试。不带 [JumpBack]，免得本表留在栈里被弹回来。
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "首通未完成"
+                ]
+            }
+        },
+        "focus": {
+            "Node.Recognition.Succeeded": "$focus.战区实战_失败停止"
+        },
+        "next": [
+            "任务失败优雅退出"
         ]
     },
     "关闭战区玩家详情": {

@@ -168,12 +168,17 @@
             "[JumpBack]囚笼_骑士完成切混沌",
             "[JumpBack]囚笼_混沌完成切地狱",
             "[JumpBack]囚笼_自动作战",
+            "[JumpBack]囚笼_骑士无扫荡跳过",
+            "[JumpBack]囚笼_混沌无扫荡跳过",
             "A区退出",
             "检查主界面2",
             "[JumpBack]关闭难度说明",
-            "[JumpBack]没打满",
             "[JumpBack]战斗结束",
-            "[JumpBack]意外处理_进入作战界面"
+            "[JumpBack]意外处理_进入作战界面",
+            "[JumpBack]囚笼_A区地狱_第1次",
+            "[JumpBack]囚笼_A区地狱_第2次",
+            "[JumpBack]囚笼_A区地狱_第3次",
+            "囚笼_A区地狱_失败停止"
         ]
     },
     "检查A区": {
@@ -225,12 +230,17 @@
             "[JumpBack]囚笼_骑士完成切混沌",
             "[JumpBack]囚笼_混沌完成切地狱",
             "[JumpBack]囚笼_自动作战",
+            "[JumpBack]囚笼_骑士无扫荡跳过",
+            "[JumpBack]囚笼_混沌无扫荡跳过",
             "B区退出",
             "检查主界面2",
             "[JumpBack]关闭难度说明",
-            "[JumpBack]没打满",
             "[JumpBack]战斗结束",
-            "[JumpBack]意外处理_进入作战界面"
+            "[JumpBack]意外处理_进入作战界面",
+            "[JumpBack]囚笼_B区地狱_第1次",
+            "[JumpBack]囚笼_B区地狱_第2次",
+            "[JumpBack]囚笼_B区地狱_第3次",
+            "囚笼_B区地狱_失败停止"
         ]
     },
     "检查B区": {
@@ -283,12 +293,17 @@
             "[JumpBack]囚笼_骑士完成切混沌",
             "[JumpBack]囚笼_混沌完成切地狱",
             "[JumpBack]囚笼_自动作战",
+            "[JumpBack]囚笼_骑士无扫荡跳过",
+            "[JumpBack]囚笼_混沌无扫荡跳过",
             "C区退出",
             "检查主界面2",
             "[JumpBack]关闭难度说明",
-            "[JumpBack]没打满",
             "[JumpBack]战斗结束",
-            "[JumpBack]意外处理_进入作战界面"
+            "[JumpBack]意外处理_进入作战界面",
+            "[JumpBack]囚笼_C区地狱_第1次",
+            "[JumpBack]囚笼_C区地狱_第2次",
+            "[JumpBack]囚笼_C区地狱_第3次",
+            "囚笼_C区地狱_失败停止"
         ]
     },
     "检查C区": {
@@ -499,8 +514,7 @@
         "next": [
             "挑战次数不足_弹窗",
             "囚笼_确认扫荡",
-            "囚笼_扫荡转手动作战",
-            "没打满"
+            "囚笼_扫荡不可用关闭"
         ]
     },
     "囚笼_自动作战文字": {
@@ -555,7 +569,7 @@
         "post_delay": 500,
         "next": [
             "挑战次数不足_弹窗",
-            "囚笼_扫荡转手动作战",
+            "囚笼_扫荡不可用关闭",
             "囚笼_扫荡返回关卡"
         ]
     },
@@ -577,20 +591,58 @@
             "param": {"roi": [430, 550, 175, 60], "expected": "手动作战"}
         }
     },
-    "囚笼_扫荡转手动作战": {
+    "囚笼_扫荡不可用关闭": {
         "recognition": {
             "type": "And",
-            "param": {"all_of": ["囚笼_自动战斗标题", "囚笼_手动作战文字"], "box_index": 1}
+            "param": {"all_of": ["囚笼_自动战斗标题", "囚笼_手动作战文字"]}
+        },
+        "action": {"type": "Click", "param": {"target": [1200, 73]}},
+        "post_delay": 1000,
+        "next": ["囚笼_骑士无扫荡跳过", "囚笼_混沌无扫荡跳过"],
+        "on_error": ["任务失败优雅退出"]
+    },
+    "囚笼_骑士无分数": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [430, 160, 780, 65],
+                "expected": "(^|[^0-9])0\\s*/\\s*93000(?![0-9])"
+            }
+        }
+    },
+    "囚笼_混沌无分数": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [430, 160, 780, 65],
+                "expected": "(^|[^0-9])0\\s*/\\s*186000(?![0-9])"
+            }
+        }
+    },
+    "囚笼_骑士无扫荡跳过": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["作战准备", "囚笼_骑士无分数", "囚笼_混沌层入口"], "box_index": 2}
         },
         "action": {"type": "Click"},
-        "next": ["囚笼作战程序"]
+        "post_delay": 1000,
+        "focus": {"Node.Recognition.Succeeded": "$focus.囚笼_骑士无扫荡跳过"}
+    },
+    "囚笼_混沌无扫荡跳过": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["作战准备", "囚笼_混沌无分数", "囚笼_地狱层入口"], "box_index": 2}
+        },
+        "action": {"type": "Click"},
+        "post_delay": 1000,
+        "focus": {"Node.Recognition.Succeeded": "$focus.囚笼_混沌无扫荡跳过"}
     },
     "没打满": {
         "recognition": {
             "type": "And",
             "param": {
                 "all_of": [
-                    "需要进行作战",
+                    "是最终难度但是没有分数",
                     "作战准备"
                 ],
                 "box_index": 1
@@ -671,16 +723,65 @@
             }
         }
     },
-    "需要进行作战": {
-        "recognition": {
-            "type": "Or",
-            "param": {
-                "any_of": [
-                    "不是最终难度",
-                    "是最终难度但是没有分数"
-                ]
-            }
-        }
+    "囚笼_A区地狱_第1次": {
+        "max_hit": 1,
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "next": ["没打满"]
+    },
+    "囚笼_A区地狱_第2次": {
+        "max_hit": 1,
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "next": ["没打满"]
+    },
+    "囚笼_A区地狱_第3次": {
+        "max_hit": 1,
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "next": ["没打满"]
+    },
+    "囚笼_A区地狱_失败停止": {
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "focus": {"Node.Recognition.Succeeded": "$focus.囚笼_A区地狱_失败停止"},
+        "next": ["检查B区", "[JumpBack]打开幻痛囚笼", "[JumpBack]打开挑战_幻痛囚笼", "[JumpBack]打开战斗", "[JumpBack]返回"]
+    },
+    "囚笼_B区地狱_第1次": {
+        "max_hit": 1,
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "next": ["没打满"]
+    },
+    "囚笼_B区地狱_第2次": {
+        "max_hit": 1,
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "next": ["没打满"]
+    },
+    "囚笼_B区地狱_第3次": {
+        "max_hit": 1,
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "next": ["没打满"]
+    },
+    "囚笼_B区地狱_失败停止": {
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "focus": {"Node.Recognition.Succeeded": "$focus.囚笼_B区地狱_失败停止"},
+        "next": ["检查C区", "[JumpBack]打开幻痛囚笼", "[JumpBack]打开挑战_幻痛囚笼", "[JumpBack]打开战斗", "[JumpBack]返回"]
+    },
+    "囚笼_C区地狱_第1次": {
+        "max_hit": 1,
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "next": ["没打满"]
+    },
+    "囚笼_C区地狱_第2次": {
+        "max_hit": 1,
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "next": ["没打满"]
+    },
+    "囚笼_C区地狱_第3次": {
+        "max_hit": 1,
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "next": ["没打满"]
+    },
+    "囚笼_C区地狱_失败停止": {
+        "recognition": {"type": "And", "param": {"all_of": ["是最终难度但是没有分数", "作战准备"]}},
+        "focus": {"Node.Recognition.Succeeded": "$focus.囚笼_C区地狱_失败停止"},
+        "next": ["一键领取_囚笼", "关闭囚笼奖励界面", "[JumpBack]领取囚笼奖励", "[JumpBack]返回"]
     },
     "是最终难度但是没有分数": {
         "recognition": {

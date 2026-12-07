@@ -32,7 +32,7 @@ PROVENANCE = json.loads((FIXTURES / "manifest.json").read_text(encoding="utf-8")
 ORIGINAL_ROI = [794, 141, 413, 117]
 RECOGNITIONS = (
     "检查是否是最终难度", "没有分数", "是最终难度但是没有分数",
-    "需要进行作战", "作战准备", "没打满", "A区退出", "B区退出", "C区退出",
+    "作战准备", "没打满", "囚笼_A区地狱_第1次", "囚笼_A区地狱_失败停止", "A区退出", "B区退出", "C区退出",
 )
 
 
@@ -121,7 +121,7 @@ def test_hell_zero_score_reaches_prepare_without_becoming_completed(tmp_path, or
     assert ("狱" if original_roi else "地狱") in texts
     assert results["没有分数"]["hit"] is True
     assert results["作战准备"]["hit"] is True
-    for node in ("是最终难度但是没有分数", "需要进行作战", "没打满"):
+    for node in ("是最终难度但是没有分数", "没打满", "囚笼_A区地狱_第1次", "囚笼_A区地狱_失败停止"):
         assert results[node]["hit"] is expected_hit, node
     for node in ("A区退出", "B区退出", "C区退出"):
         assert results[node]["hit"] is False, node
