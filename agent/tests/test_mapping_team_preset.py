@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PIPELINE = ROOT / "resource" / "base" / "pipeline"
 LANGUAGES = ("zh_cn", "zh_tw", "en_us", "ja_jp")
 SWITCH = "历战映射_切换预设队"
+KEEP = "历战映射_成员淘汰_沿用小队"
 FAST = {"pre_delay": 0, "post_delay": 0, "post_wait_freezes": {"time": 0}}
 HIT = {"recognition": "DirectHit"}
 
@@ -38,6 +39,40 @@ def test_switch_runs_once_between_weekly_cap_check_and_first_challenge():
     # 周分数已满先收尾，不进整备页；切换排在「开始挑战」前面，每次任务只命中一次。
     assert branches.index("识别历战分数") < branches.index(f"[JumpBack]{SWITCH}")
     assert branches.index(f"[JumpBack]{SWITCH}") < branches.index("[JumpBack]开始挑战")
+
+
+def test_eliminated_member_keeps_the_round_squad_and_goes_straight_to_the_challenge():
+    branches = mapping()["日常断点_历战映射"]["next"]
+    # 12-08 22:41 真机：一轮进行到 6/15、两名成员「淘汰」时再起任务，点小队区进不了整备页，任务优雅退出。
+    # 认到「淘汰」的分支排在切预设前面，直接把入口页交给「开始挑战」。
+    assert branches.index(f"[JumpBack]{KEEP}") < branches.index(f"[JumpBack]{SWITCH}")
+    assert branches.count(f"[JumpBack]{KEEP}") == 1
+    node = mapping()[KEEP]
+    assert node["max_hit"] == 1
+    assert node["action"] == {"type": "DoNothing"}
+    assert node["next"] == ["开始挑战"]
+    assert node["recognition"]["type"] == "And"
+    entry, eliminated = node["recognition"]["param"]["all_of"]
+    # 与切预设节点同框同字：只有站在入口页上，头像上的「淘汰」才作数。
+    assert entry["recognition"]["param"] == mapping()[SWITCH]["recognition"]["param"]
+    assert eliminated == "历战映射_淘汰文字"
+
+
+@pytest.mark.parametrize(
+    "observed_box",
+    [
+        # 12-08 22:59 真帧：一轮进行中的入口页，第二、三张头像上的「淘汰」字样。
+        (854, 460, 48, 26),
+        (1005, 459, 51, 28),
+    ],
+)
+def test_eliminated_label_roi_contains_observed_labels(observed_box):
+    x, y, width, height = mapping()["历战映射_淘汰文字"]["recognition"]["param"]["roi"]
+    bx, by, bw, bh = observed_box
+    assert x <= bx and y <= by
+    assert x + width >= bx + bw and y + height >= by + bh
+    # 只盖头像的下半圈，不碰上面的关卡词缀和下面的「开始挑战」。
+    assert y >= 430 and y + height <= 500
 
 
 def test_switch_enters_preparation_page_and_hands_over_to_the_shared_preset_chain():
@@ -205,6 +240,22 @@ def test_real_engine_skips_the_whole_step_when_max_hit_is_zero(tmp_path):
     assert names == ["日常断点_历战映射", "开始挑战", "作战启动_终止"]
     assert clicks == []
     # 没切预设就没人发布名单：「开始挑战」看到的是任务自带的静态占位，没有实名。
+    assert published == [{"R": "GeneralFight", "B": "GeneralFight", "Y": "GeneralFight"}]
+
+
+def test_real_engine_keeps_the_round_squad_when_a_member_is_eliminated(tmp_path):
+    clicks, published = [], []
+    names = _engine(tmp_path, clicks, published, **{
+        KEEP: {**HIT, **FAST},
+        # 生产里「开始挑战」后面是整条战斗链，走到任务结束才回到调度表；回放里让它直接收尾。
+        "开始挑战": {**HIT, **FAST, "max_hit": 1, "timeout": 300, "next": ["作战启动_终止"],
+                     "action": {"type": "Custom", "param": {"custom_action": "MappingTestRecord"}}},
+    })
+    assert names[:4] == ["日常断点_历战映射", KEEP, "开始挑战", "作战启动_终止"]
+    # 切预设没有插在前面：它要等「开始挑战」收尾、控制权回到调度表之后才轮得到
+    # （生产里那一刻已是另一轮，比如上一轮结算后从入口页重新开打）。
+    assert SWITCH in names and names.index(SWITCH) > names.index("开始挑战")
+    # 没点小队区就开打了（小队区只由切预设节点点，它排在后面）：「开始挑战」看到的是任务自带的静态占位。
     assert published == [{"R": "GeneralFight", "B": "GeneralFight", "Y": "GeneralFight"}]
 
 
