@@ -761,6 +761,8 @@
     "option.逆冕站场_囚笼.description": "Uses the single-target standing combo while Inverse Crown is on field. Completes the held attack after the special orb before considering a charged ultimate. Other characters use their own combat strategies. Requires valid button, HP and resource-bar calibration. Off by default.",
     "option.逆冕站场_战区.label": "Inverse Crown stationary mode (War Zone, not ready)",
     "option.逆冕站场_战区.description": "Passes a multi-wave scene intent to this War Zone battle only; it changes the in-battle strategy entry but not daily team setup, settlement, reward claiming or return chains. The strategy is not ready: enabling stops before input and keeps the rejection reason. Off by default.",
+    "option.重打已挑战关卡_战区.label": "Re-fight cleared stages",
+    "option.重打已挑战关卡_战区.description": "After the first clear, fights each stage whose card already shows a score once more (up to two cards, top to bottom). When off, a cleared stage only claims rewards. Off by default.",
     "option.逆冕本场档案.label": "Inverse Crown battle facts",
     "option.逆冕本场档案.description": "Enter facts effective in this battle only; keep unknown when unconfirmed. Account upgrades do not apply automatically to trial, borrowed or mode-provided characters. scene: single=single target, multi=multiple waves; source: self=owned, trial=trial, borrowed=borrowed, mode=mode-provided; unknown=unconfirmed. Signature weapon accepts only true/false.",
     "input.逆冕本场档案.scene.label": "Scene: single / multi / unknown",

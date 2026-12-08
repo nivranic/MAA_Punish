@@ -761,6 +761,8 @@
     "option.逆冕站场_囚笼.description": "逆冕在場時使用單體站場連段，特殊球後先完成長普，再判斷蓄力必殺。其他角色沿用各自戰鬥策略。需要有效按鈕布局與血量、資源條校準。預設關閉。",
     "option.逆冕站场_战区.label": "逆冕站場專項（戰區，尚未就緒）",
     "option.逆冕站场_战区.description": "向本次戰區作戰傳遞多波場景意圖，只改變戰鬥內策略入口，不改日常的選人、結算、領獎與返回鏈。目前策略未就緒，開啟後會在輸入前停止並保留拒絕原因。預設關閉。",
+    "option.重打已挑战关卡_战区.label": "重打已挑戰關卡",
+    "option.重打已挑战关卡_战区.description": "首通之後，把已經打過、卡片上顯示分數的關卡各再打一次（從上到下最多兩張）。關閉時，打過的關卡只領獎。預設關閉。",
     "option.逆冕本场档案.label": "逆冕本場檔案",
     "option.逆冕本场档案.description": "僅填寫本場實際生效的事實，未知保留 unknown；不要將帳號養成套用於試用、借用或模式角色。scene：single=單體、multi=多波；source：self=自有、trial=試用、borrowed=借用、mode=模式提供；unknown=未知。專武僅接受 true/false。",
     "input.逆冕本场档案.scene.label": "場景：single / multi / unknown",

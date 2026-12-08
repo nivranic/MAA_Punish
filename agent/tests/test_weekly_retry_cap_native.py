@@ -34,7 +34,10 @@ def test_war_zone_opens_three_first_clear_attempts_then_stops_before_claiming_re
         assert node["recognition"]["param"]["all_of"] == ["首通未完成"]
         assert node["next"] == ["首通未完成"]
     # 三次用完仍有「未挑战」：先停任务，不能落到「首通已完成」去领奖、写完成键。
-    assert branches[6:] == ["战区实战_失败停止", "首通已完成", "[JumpBack]战斗结束"]
+    # 两个重打节点默认 max_hit 0，只有任务开关打开时才各放行一次（见 test_war_zone_refight）。
+    assert branches[6:] == [
+        "战区实战_失败停止", "[JumpBack]战区重打_第1次", "[JumpBack]战区重打_第2次", "首通已完成", "[JumpBack]战斗结束",
+    ]
     assert "[JumpBack]首通未完成" not in branches
     stop = WAR["战区实战_失败停止"]
     assert stop["recognition"]["param"]["all_of"] == ["首通未完成"]

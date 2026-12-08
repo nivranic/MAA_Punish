@@ -9,7 +9,8 @@
             "entry": "纷争战区",
             "option": [
                 "自行选择编队_战区",
-                "逆冕站场_战区"
+                "逆冕站场_战区",
+                "重打已挑战关卡_战区"
             ],
             "description": "$task.纷争战区.description",
             "label": "$task.纷争战区"
@@ -53,6 +54,29 @@
                             }
                         }
                     }
+                }
+            ]
+        },
+        "重打已挑战关卡_战区": {
+            "label": "$option.重打已挑战关卡_战区.label",
+            "description": "$option.重打已挑战关卡_战区.description",
+            "type": "switch",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "战区重打_第1次": {
+                            "max_hit": 1
+                        },
+                        "战区重打_第2次": {
+                            "max_hit": 1
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {}
                 }
             ]
         },
