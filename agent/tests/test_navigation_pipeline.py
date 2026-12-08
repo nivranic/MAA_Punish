@@ -179,12 +179,40 @@ def test_join_team_roi_contains_complete_observed_label():
     assert x + width >= bx + bw and y + height >= by + bh
 
 
-def test_preset_roster_clears_explicit_starter_and_names():
+def test_preset_flow_reads_members_before_use():
     roles = jsonc.loads((PIPELINE / "Role_Selection.jsonc").read_text(encoding="utf-8"))
-    override = roles["写入预设队伍色位"]["action"]["param"]["custom_action_param"]
-    attach = override["战斗队伍色位"]["attach"]
-    assert attach["current"] == ""
-    assert attach["role_names"] == {}
+    # 成员卡只在预设页读得到：选完预设先读，点完「使用」就离开了。
+    assert roles["选择预设"]["next"] == ["写入预设队伍色位"]
+    read = roles["写入预设队伍色位"]
+    # DirectHit keeps the step language-independent; the action publishes placeholders itself.
+    assert read["recognition"] == {"type": "DirectHit"}
+    assert read["action"] == {"type": "Custom", "param": {"custom_action": "PresetTeamRoster"}}
+    assert read["next"] == ["使用预设"]
+    assert roles["使用预设"]["next"] == ["[JumpBack]更换辅助机", "作战开始"]
+
+
+@pytest.mark.parametrize(
+    ("node_name", "observed_box"),
+    [
+        # 12-07／12-08 预设页真帧：姓一行、名一行，「芒星之迹」是读到过最长的名；
+        # 卡底按钮「设为首发」与「首发」各自的文字框。
+        ("预设成员_蓝位", (443, 124, 58, 19)),
+        ("预设成员_蓝位", (443, 145, 47, 25)),
+        ("预设成员_红位", (755, 123, 42, 21)),
+        ("预设成员_红位", (756, 145, 69, 25)),
+        ("预设成员_黄位", (1068, 119, 48, 26)),
+        ("预设成员_黄位", (1072, 144, 90, 27)),
+        ("预设成员_蓝位首发", (438, 484, 91, 30)),
+        ("预设成员_红位首发", (773, 486, 49, 27)),
+        ("预设成员_黄位首发", (1066, 484, 91, 30)),
+    ],
+)
+def test_preset_member_roi_contains_observed_complete_label(node_name, observed_box):
+    roles = jsonc.loads((PIPELINE / "Role_Selection.jsonc").read_text(encoding="utf-8"))
+    x, y, width, height = roles[node_name]["recognition"]["param"]["roi"]
+    bx, by, bw, bh = observed_box
+    assert x <= bx and y <= by
+    assert x + width >= bx + bw and y + height >= by + bh
 
 
 def test_layout_tutorial_is_handled_before_capture_and_collapse():
@@ -553,7 +581,7 @@ def test_shared_battle_start_consumers_are_frozen():
     expected = {
         ("选择角色程序", "Role_Selection.jsonc"),
         ("使用预设", "Role_Selection.jsonc"),
-        ("写入预设队伍色位", "Role_Selection.jsonc"),
+        # 写入预设队伍色位 now runs before 使用预设 and hands over to it.
         ("开始挑战", "HighRankMapping.jsonc"),
         ("作战界面", "Simulated_Siege.jsonc"),
         # R01 的固定坐标捷径不算 next-list 消费者；冲突确认另有共享启动路径。

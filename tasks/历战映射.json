@@ -8,7 +8,8 @@
             "entry": "历战映射",
             "description": "$task.历战映射.description",
             "option": [
-                "刷取次数_历战映射"
+                "刷取次数_历战映射",
+                "作战队伍_历战映射"
             ],
             "pipeline_override": {
                 "战斗中": {
@@ -42,6 +43,12 @@
                         "点击作战开始",
                         "[JumpBack]返回"
                     ]
+                },
+                "使用预设": {
+                    "next": [
+                        "历战映射_小队返回",
+                        "[JumpBack]历战映射_重按使用"
+                    ]
                 }
             },
             "label": "$task.历战映射"
@@ -66,6 +73,55 @@
             "pipeline_override": {
                 "开始挑战": {
                     "max_hit": "{最大刷取次数}"
+                }
+            }
+        },
+        "作战队伍_历战映射": {
+            "label": "$option.作战队伍_历战映射.label",
+            "description": "$option.作战队伍_历战映射.description",
+            "type": "select",
+            "default_case": "选择编队",
+            "cases": [
+                {
+                    "name": "沿用当前队伍",
+                    "pipeline_override": {
+                        "历战映射_切换预设队": {
+                            "max_hit": 0
+                        }
+                    },
+                    "label": "$case.作战队伍_历战映射.沿用当前队伍"
+                },
+                {
+                    "name": "选择编队",
+                    "pipeline_override": {},
+                    "option": [
+                        "选择编队_历战映射"
+                    ],
+                    "label": "$case.作战队伍_历战映射.选择编队"
+                }
+            ]
+        },
+        "选择编队_历战映射": {
+            "label": "$option.选择编队_历战映射.label",
+            "description": "$option.选择编队_历战映射.description",
+            "type": "input",
+            "inputs": [
+                {
+                    "name": "编队名",
+                    "label": "$input.选择编队_历战映射.编队名.label",
+                    "pipeline_type": "string",
+                    "verify": "^\\s*\\S.*$",
+                    "pattern_msg": "$input.选择编队_历战映射.编队名.pattern_msg",
+                    "default": "冰power"
+                }
+            ],
+            "pipeline_override": {
+                "选择预设": {
+                    "recognition": {
+                        "param": {
+                            "expected": "{编队名}"
+                        }
+                    }
                 }
             }
         }

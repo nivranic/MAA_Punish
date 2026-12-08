@@ -37,12 +37,17 @@ import datetime
 import json
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 import numpy
 
 
+from action.combat.capture import CombatCaptureError, capture_frame
 from action.combat.config import ROLE_ACTIONS
+from action.combat.core.role import format_color_label, resolve_cls_label
+from action.combat.core.role_detect import attack_templates_for_cls
 from action.combat.core.team import (
+    GENERIC_CLS_NAME,
     TEAM_COLORS,
     TEAM_ROSTER_NODE,
     load_team_roster_from_context,
@@ -1465,3 +1470,202 @@ class RoleSelection(CustomAction):
         cache_data["refresh_hour"] = self._refresh_hour
         cache_policy.write_cache_data(cache_data, cache_path)
         self.logger.info("缓存保存成功")
+
+
+# ---------------------------------------------------------------------------
+# 队伍预设页的成员读取：与选人程序并列的另一种配队方式，发布的是同一份战斗名单。
+#
+# 选完预设、还没点「使用」时，右侧三张成员卡按 蓝｜红｜黄 排列：小字是姓，大字是名，
+# 卡底按钮是「首发」或「设为首发」。读成实名名单后，专属脚本从进战起就按色位绑定，
+# 不再等场上识别。
+#
+# - 空卡（没有成员）的色位留空，按实际人数组队；卡上有成员但认不出名字的色位保持通用占位，
+#   进战后仍由 attack_template 纠正。三张都是空卡（或根本不在预设页）时整队占位。
+# - 不声明首发，与选人程序一样按红位进战。红位是空卡，或首发在蓝／黄位且开场认不出
+#   （没有 attack_template）时整队退回占位：那时实名名单要么组不成队，要么会把红位成员的
+#   脚本套在别人身上。
+# - 名字按简体中文查 ROLE_ACTIONS；其他语言的界面认不出成员，各色位退回占位。
+#
+# 放在本文件而不是单开模块：调试机上只能就地覆盖 PI 里已有的文件。
+# ---------------------------------------------------------------------------
+
+# 成员卡在页面上的顺序：蓝、红、黄。
+PRESET_CARD_ORDER = ("B", "R", "Y")
+PRESET_NAME_NODES = {"B": "预设成员_蓝位", "R": "预设成员_红位", "Y": "预设成员_黄位"}
+PRESET_STARTER_NODES = {
+    "B": "预设成员_蓝位首发",
+    "R": "预设成员_红位首发",
+    "Y": "预设成员_黄位首发",
+}
+
+# 成员名是大号黑字，空卡这块是白底：12-07／12-08 的 15 张预设页真帧里，
+# 有成员的卡暗像素 ≥ 227，空卡为 0。
+PRESET_DARK_LEVEL = 80
+PRESET_MEMBER_DARK_PIXELS = 60
+
+# 点完预设行右侧成员卡要刷新：连续两次读数一致才采用，避免读到上一个预设的成员。
+PRESET_MAX_READS = 4
+PRESET_READ_GAP_SECONDS = 0.3
+_preset_sleep = time.sleep
+
+
+@dataclass
+class PresetCards:
+    """一次读数：认出的成员、有成员的色位、卡底读作首发的色位。"""
+
+    names: dict[str, str | None]
+    occupied: set[str]
+    starters: set[str]
+
+
+def resolve_preset_member(texts) -> str | None:
+    """把一张成员卡的 OCR 片段认成 ROLE_ACTIONS 的键；认不出返回 None。"""
+    cleaned = [text.strip() for text in texts if isinstance(text, str) and text.strip()]
+    for text in cleaned:
+        if text in ROLE_ACTIONS:
+            return text
+    for text in cleaned:
+        matches = [key for key, info in ROLE_ACTIONS.items() if info.get("name") == text]
+        if len(matches) == 1:
+            return matches[0]
+    return None
+
+
+def is_preset_starter_button(texts) -> bool:
+    """卡底按钮读作「首发」即该位首发；「设为首发」不算。"""
+    joined = "".join(text for text in texts if isinstance(text, str))
+    return "首发" in joined and "设为首发" not in joined
+
+
+def preset_team_roster(cards: PresetCards) -> tuple[dict[str, str], dict[str, str]]:
+    """成员卡读数 → (色位 cls, 实名)；不该按实名进战的情况整队退回通用占位。"""
+    placeholder = (
+        {color: GENERIC_CLS_NAME for color in TEAM_COLORS},
+        {color: "" for color in TEAM_COLORS},
+    )
+    if "R" not in cards.occupied:
+        return placeholder
+    off_red = [color for color in TEAM_COLORS if color != "R" and color in cards.starters]
+    if any(
+        not attack_templates_for_cls(role_display_name_to_cls(cards.names.get(color)))
+        for color in off_red
+    ):
+        return placeholder
+    roster = {}
+    for color in TEAM_COLORS:
+        if color not in cards.occupied:
+            roster[color] = ""
+        elif cards.names.get(color):
+            roster[color] = role_display_name_to_cls(cards.names[color])
+        else:
+            roster[color] = GENERIC_CLS_NAME
+    return roster, {color: cards.names.get(color) or "" for color in TEAM_COLORS}
+
+
+def preset_name_roi(context: Context, node: str) -> tuple[int, int, int, int] | None:
+    """成员名 OCR 节点的 roi；节点上读不到时返回 None。"""
+    node_data = context.get_node_data(node)
+    param = ((node_data or {}).get("recognition") or {}).get("param") or {}
+    roi = param.get("roi")
+    if isinstance(roi, (list, tuple)) and len(roi) == 4 and all(type(value) is int for value in roi):
+        return (roi[0], roi[1], roi[2], roi[3])
+    return None
+
+
+def preset_card_has_member(image, roi: tuple[int, int, int, int]) -> bool:
+    """成员名区域里暗像素够多，说明这张卡上有成员。"""
+    x, y, w, h = roi
+    region = image[y:y + h, x:x + w]
+    return int((region.max(axis=2) < PRESET_DARK_LEVEL).sum()) >= PRESET_MEMBER_DARK_PIXELS
+
+
+def _preset_ocr_texts(context, image, node: str) -> list[str]:
+    result = context.run_recognition(node, image)
+    if not result or not result.hit:
+        return []
+    boxes = list(getattr(result, "all_results", None) or [])
+    if not boxes:
+        boxes = list(getattr(result, "filtered_results", None) or [])
+        best = getattr(result, "best_result", None)
+        if best is not None:
+            boxes.append(best)
+    return [box.text for box in boxes if isinstance(getattr(box, "text", None), str)]
+
+
+def read_preset_cards(context: Context) -> PresetCards:
+    """截一帧读三张成员卡的成员与首发；截图无效时抛 CombatCaptureError。"""
+    image = capture_frame(context)
+    names: dict[str, str | None] = {}
+    occupied: set[str] = set()
+    for color, node in PRESET_NAME_NODES.items():
+        texts = _preset_ocr_texts(context, image, node)
+        roi = preset_name_roi(context, node)
+        # 节点上读不到 roi 时退回按有没有文字判断。
+        has_member = preset_card_has_member(image, roi) if roi is not None else bool(texts)
+        names[color] = resolve_preset_member(texts) if has_member else None
+        if has_member:
+            occupied.add(color)
+    starters = {
+        color for color, node in PRESET_STARTER_NODES.items()
+        if color in occupied and is_preset_starter_button(_preset_ocr_texts(context, image, node))
+    }
+    return PresetCards(names, occupied, starters)
+
+
+def read_stable_preset_cards(context: Context) -> PresetCards | None:
+    """连续两次读数一致才采用；读到上限仍不一致或中途收到停止信号时返回 None。"""
+    previous = None
+    for _ in range(PRESET_MAX_READS):
+        if context.tasker.stopping:
+            return None
+        current = read_preset_cards(context)
+        if current == previous:
+            return current
+        previous = current
+        _preset_sleep(PRESET_READ_GAP_SECONDS)
+    return None
+
+
+def describe_preset_team_roster(
+    roster: dict[str, str], role_names: dict[str, str], starters: set[str], note: str = "",
+) -> str:
+    members = " ".join(
+        f"{format_color_label(color)}={role_names.get(color) or resolve_cls_label(roster[color])}"
+        for color in PRESET_CARD_ORDER
+    )
+    first = "、".join(format_color_label(color) for color in PRESET_CARD_ORDER if color in starters)
+    text = f"预设队伍: {members} 首发={first or '未读到'}位"
+    return f"{text}（{note}）" if note else text
+
+
+class PresetTeamRoster(CustomAction):
+    """「写入预设队伍色位」节点：读预设页三张成员卡，发布战斗名单。"""
+
+    def __init__(self):
+        super().__init__()
+        # 单独的 logger 名，不和 RoleSelection 实例抢同一组 handler。
+        self._logger_component = LoggerComponent(f"{__name__}.PresetTeamRoster")
+        self.logger = self._logger_component.logger
+
+    def run(
+        self, context: Context, argv: CustomAction.RunArg
+    ) -> CustomAction.RunResult:
+        cards = PresetCards({}, set(), set())
+        note = ""
+        try:
+            read = read_stable_preset_cards(context)
+        except CombatCaptureError as error:
+            note = f"截图无效（{type(error).__name__}），保持通用占位"
+        except Exception as error:
+            # 回调里抛出的异常不会变成原生动作失败，会把原生 job 挂在非终态。
+            note = f"读取失败（{type(error).__name__}），保持通用占位"
+        else:
+            if read is None:
+                note = "成员卡读数不稳定或收到停止信号，保持通用占位"
+            else:
+                cards = read
+        roster, role_names = preset_team_roster(cards)
+        publish_team_roster(context, roster, role_names=role_names)
+        self.logger.info("%s", describe_preset_team_roster(roster, role_names, cards.starters, note))
+        self.logger.info("%s attach: %s", TEAM_ROSTER_NODE, roster)
+        return CustomAction.RunResult(success=True)

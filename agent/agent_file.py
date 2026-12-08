@@ -2,7 +2,7 @@ from maa.agent.agent_server import AgentServer
 from action.basics.ScreenShot import ScreenShot
 from action.basics.PPOverride import PPOverride
 from action.basics.ChainLoopCircuit import ChainLoopCircuit
-from action.basics.RoleSelection import RoleSelection
+from action.basics.RoleSelection import PresetTeamRoster, RoleSelection
 from action.basics.Post_Stop import PostStop
 from action.basics.Notice import Notice
 from action.basics.RedmeeCode import RedeemCode
@@ -210,4 +210,9 @@ class Agent_CombatRunner(CombatRunner):
 
 @AgentServer.custom_action("ClickAnchor")
 class Agent_ClickAnchor(ClickAnchor):
+    pass
+
+
+@AgentServer.custom_action("PresetTeamRoster")
+class Agent_PresetTeamRoster(PresetTeamRoster):
     pass

@@ -855,6 +855,23 @@
             "type": "Click"
         },
         "next": [
+            "写入预设队伍色位"
+        ]
+    },
+    "写入预设队伍色位": {
+        // 选完预设、还没点「使用」时读右侧三张成员卡（蓝｜红｜黄），按成员发布实名战斗名单，
+        // 读不到成员的色位保持通用占位。节点保持 DirectHit，不依赖界面语言。
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "PresetTeamRoster"
+            }
+        },
+        "pre_delay": 800,
+        "next": [
             "使用预设"
         ]
     },
@@ -875,36 +892,87 @@
             "type": "Click"
         },
         "next": [
-            "写入预设队伍色位",
             "[JumpBack]更换辅助机",
             "作战开始"
         ]
     },
-    "写入预设队伍色位": {
+    "预设成员_蓝位": {
         "recognition": {
-            "type": "DirectHit"
-        },
-        "action": {
-            "type": "Custom",
+            "type": "OCR",
             "param": {
-                "custom_action": "PPOverride",
-                "custom_action_param": {
-                    "战斗队伍色位": {
-                        "attach": {
-                            "R": "GeneralFight",
-                            "B": "GeneralFight",
-                            "Y": "GeneralFight",
-                            "current": "",
-                            "role_names": {}
-                        }
-                    }
-                }
+                "roi": [
+                    438,
+                    118,
+                    175,
+                    56
+                ]
             }
-        },
-        "next": [
-            "[JumpBack]更换辅助机",
-            "作战开始"
-        ]
+        }
+    },
+    "预设成员_红位": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    753,
+                    118,
+                    175,
+                    56
+                ]
+            }
+        }
+    },
+    "预设成员_黄位": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1068,
+                    118,
+                    175,
+                    56
+                ]
+            }
+        }
+    },
+    "预设成员_蓝位首发": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    400,
+                    478,
+                    180,
+                    48
+                ]
+            }
+        }
+    },
+    "预设成员_红位首发": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    715,
+                    478,
+                    180,
+                    48
+                ]
+            }
+        }
+    },
+    "预设成员_黄位首发": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1030,
+                    478,
+                    180,
+                    48
+                ]
+            }
+        }
     },
     "更换辅助机": {
         "recognition": {
