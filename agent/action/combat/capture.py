@@ -89,7 +89,7 @@ def _capture_scoped(context, combat, scope, deadline):
             raise ValueError("截图绝对期限必须为有限单调时间")
         limit = min(limit, deadline)
     if scope.monotonic() >= limit:
-        scope.fail("截图等待期限已到")
+        scope.fail("截图等待期限已到", hard=True)
         raise CombatCaptureError("截图等待期限已到，未下发新截图")
     scope.capture_in_flight = True
     submitted = False
@@ -136,7 +136,7 @@ def _capture_scoped(context, combat, scope, deadline):
         if terminal or not submitted:
             scope.pending_capture = None
             scope.capture_in_flight = False
-        scope.fail(f"capture_failed: {error}")
+        scope.fail(f"capture_failed: {error}", hard=True)
         scope.discard_idle_controller()
         raise CombatCaptureError(str(error)) from error
     scope.pending_capture = None

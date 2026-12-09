@@ -147,6 +147,10 @@ class CombatInputScope:
         self._stop_requested = False
         self.stop_job: Any = None
         self._controller: Any = None
+        # Set by the session for the single-target InverseCrown scene: a failed stage gives up
+        # this battle's input (the session keeps observing) instead of stopping the whole task,
+        # and only when nothing of ours is held or unconfirmed at that moment.
+        self.give_up_battle = False
 
     def controller_for_jobs(self) -> Any:
         """Keep one remote Controller while any owned job can still be queried.
@@ -209,14 +213,54 @@ class CombatInputScope:
             # A failed request is still not proof that controller work stopped.
             self.stop_job = None
 
-    def fail(self, reason: str) -> None:
+    def contact_idle(self) -> bool:
+        """No owned or uncertain touch and no capture in flight: nothing of ours can still act."""
+        return not (
+            self.owned_contact is not None
+            or self.release_pending
+            or self.capture_in_flight
+            or self.pending_capture is not None
+            or self._down_post_uncertain
+            or self._release_job is not None
+        )
+
+    def _stop_for_failure(self) -> None:
+        """A failed scope stops the whole task, unless the role may give up this battle and nothing is held."""
+        if self.give_up_battle and self.contact_idle():
+            return
+        self.request_stop(self.failure_reason or "failed")
+
+    def _settle_failure(self) -> None:
+        """The caller has just released its contact: settle a failure that was deferred for that release."""
+        if self.blocked and not self._stop_requested and self._is_current():
+            self._stop_for_failure()
+
+    def fail(self, reason: str, *, hard: bool = False) -> None:
+        """Block this scope; the task is stopped unless the role may give up this battle.
+
+        ``hard`` marks controller or capture trouble: it stops the task at once, as every
+        failure used to. Any other failure leaves the task alone only when ``give_up_battle``
+        is set and nothing of ours is held, or is released right after by the caller.
+        """
         self.blocked = True
         self.failure_reason = self.failure_reason or reason
         self.invalidate_frame()
-        if self._is_current():
-            self.request_stop(reason)
-        else:
+        if not self._is_current():
             self.stop_unconfirmed = True
+            return
+        if hard:
+            self.request_stop(self.failure_reason)
+            return
+        if (
+            self.give_up_battle
+            and self.owned_contact is not None
+            and not self.capture_in_flight
+            and self.pending_capture is None
+            and not self._down_post_uncertain
+        ):
+            # The caller's finally releases this contact and settles the failure right after.
+            return
+        self._stop_for_failure()
 
     def assert_active(self) -> None:
         self._assert_owner()
@@ -363,6 +407,7 @@ class CombatInputScope:
             raise
         finally:
             released = self._release()
+            self._settle_failure()
         if not released:
             raise CombatInputError(self.failure_reason or "触点释放未确认")
         self.assert_active()
@@ -458,6 +503,7 @@ class CombatInputScope:
             raise
         finally:
             released = self._release()
+            self._settle_failure()
         if not released:
             raise CombatInputError(self.failure_reason or "触点释放未确认")
         self.assert_active()
@@ -471,4 +517,5 @@ class CombatInputScope:
         released = self._release()
         if self.capture_in_flight:
             self.fail("会话关闭时截图作业仍未确认")
+        self._settle_failure()
         return released and not self.stop_unconfirmed

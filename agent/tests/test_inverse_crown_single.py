@@ -409,21 +409,25 @@ def test_basic_attack_deferral_keeps_other_pre_down_failures(monkeypatch, bounda
         assert not warnings
 
 
-def test_single_unexpected_slash_records_guard_and_posts_no_down(monkeypatch):
+def test_single_slash_signal_skips_that_frame_and_posts_no_down(monkeypatch):
+    """The single scene never enters the slash branch, so the slash pixel test has no meaning there.
+
+    2026-12-09 cage A-zone hell: a boss's red effects turned it positive at 12:25:59 and the old
+    guard stopped the whole task. The frame now yields to the next observation; either way no Down.
+    """
     role, combat, context, controller, _ = setup_role(monkeypatch)
     observed = observations(monkeypatch, role, [dict(slash_phase=YES)])
     warnings = []
     monkeypatch.setattr(role.action.logger, "warning", lambda fmt, *args: warnings.append(fmt % args))
 
-    with pytest.raises(CombatInputError, match="unexpected_slash_branch"):
-        role.do_perform()
+    role.do_perform()
 
-    assert warnings == [
-        "inverse_crown_stationary guard=unexpected_slash_branch phase=prepare "
-        f"sequence={observed[0].sequence}",
-    ]
+    assert not warnings and role.phase == "prepare"
     assert controller.posts == ["capture", "capture"]
-    assert combat.input_scope.blocked and context.tasker.stop_requests == 1
+    # The skipped frame authorized nothing: the next decision must come from a newer frame.
+    assert role._stationary_last_sequence < observed[0].sequence
+    scope = combat.input_scope
+    assert not scope.blocked and not scope.release_pending and context.tasker.stop_requests == 0
 
 
 def test_basic_attack_deferral_does_not_hide_a_failed_up(monkeypatch):

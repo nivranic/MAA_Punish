@@ -642,7 +642,7 @@ class InverseCrown(BaseRole):
             self._check_stationary_budget()
             scope.capture_frame()
             snapshot = self._observe_stationary(
-                self.combat.frame, allow_missing_hp=True,
+                self.combat.frame, allow_missing_hp=True, skip_slash=True,
             )
             if snapshot is None:
                 # Effects/cinematics can briefly hide HP, and result pages
@@ -842,7 +842,7 @@ class InverseCrown(BaseRole):
             raise CombatInputError("inverse_crown:invalid_or_expired_snapshot")
 
     def _observe_stationary(self, image, *, allow_missing_hp=False,
-                            dispatch_candidate=False) -> _StationarySignals | None:
+                            dispatch_candidate=False, skip_slash=False) -> _StationarySignals | None:
         scope = self.combat.input_scope
         scope.assert_active()
         if image is None or image is not self.combat.frame or scope.frame_metadata is None:
@@ -876,7 +876,15 @@ class InverseCrown(BaseRole):
             raise CombatInputError("inverse_crown:observation_scope_replaced")
         self._validate_stationary_snapshot(snapshot, defer_expired=dispatch_candidate)
         if self.inverse_crown_profile.scene == "single" and snapshot.slash_phase is _Signal.YES:
+            # 单体场景不进斩击分支，这个像素检测在实战里只会在 Boss 的红色特效中变阳
+            # （2026-12-09 囚笼 A 区地狱）。尚未授权输入的帧直接让给下一次观察。
             if dispatch_candidate:
+                return None
+            if skip_slash:
+                self.action.logger.debug(
+                    "inverse_crown_single slash_signal_skipped phase=%s sequence=%d",
+                    self.phase, snapshot.sequence,
+                )
                 return None
             self.action.logger.warning(
                 "inverse_crown_stationary guard=unexpected_slash_branch phase=%s sequence=%d",

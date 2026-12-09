@@ -181,11 +181,16 @@ class CombatTask:
             from action.combat.input_control import CombatInputScope
 
             self.input_scope = CombatInputScope(context, self, generation=uuid4().int)
+            if self._give_up_allowed():
+                self.input_scope.give_up_battle = True
         self.field_identity = "unknown"
         self._ordinary_identity_unknown_since: float | None = None
         # 站场的逆冕本场确认过、之后被别人顶替：剩下的战斗只观察，不再输入。
         self._standing_confirmed = False
         self._standing_replaced = False
+        # 角色脚本某一步失败后放弃本场输入：只观察到战斗结束，整条任务不停。
+        self._gave_up_reason: str | None = None
+        self._gave_up_at: float | None = None
         # 专项长按因为战斗结束而松手：不算失败，由主循环按退出原因正常收尾。
         self._hold_yielded = False
         self.r3_identity_grace_until: float | None = None
@@ -317,11 +322,20 @@ class CombatTask:
                 self.dispatch_frame = checked_frame
                 try:
                     self.perform()
+                except (CombatInputError, InverseCrownUnavailable) as exc:
+                    self._give_up_battle_input(exc)
                 finally:
                     self.dispatch_frame = None
 
                 if self.combat_check.combat_end_condition(self.context, self):
                     self.out_of_combat_reason = "combat_end_condition"
+                    break
+                if self._gave_up_reason is not None and (
+                    time.monotonic() - (self._gave_up_at or 0.0) >= self.GIVE_UP_OBSERVE_SECONDS
+                ):
+                    # The fight outlasted a full battle length without showing an end: let the
+                    # pipeline's own HUD node start a fresh session instead of watching forever.
+                    self.out_of_combat_reason = "give_up_observe_timeout"
                     break
                 if not self.combat_check.on_combat_check(self.context, self):
                     self.out_of_combat_reason = "on_combat_check_failed"
@@ -440,6 +454,53 @@ class CombatTask:
             self.field_identity = "replaced"
             self.logger.warning("逆冕已不在场上（%s），本场不再输入，等战斗结束", evidence)
 
+    GIVE_UP_OBSERVE_SECONDS = 300.0
+
+    def _give_up_allowed(self) -> bool:
+        """Only the single-target InverseCrown scene lets a failed stage end this battle's input.
+
+        Every other mode keeps its contract: a failed stage stops the task.
+        """
+        return (
+            self.inverse_crown_profile.enabled
+            and self.inverse_crown_profile.scene == "single"
+            and not self.roguelike3_identity_required
+        )
+
+    def _give_up_battle_input(self, exc: BaseException) -> None:
+        """单体场景里角色脚本失败：本场不再输入，只观察到战斗结束，管线照常往下走。
+
+        2026-12-09 囚笼三场分别停在三处不同的脚本异常上，每一处都顺手停了整条任务。
+        接管的条件：逆冕本场确认过、界面没有请求停止、作用域里没有挂着或未确认的触点；
+        其余情况原样抛出。
+        """
+        scope = self.input_scope
+        if (
+            not self._give_up_allowed()
+            or not self._standing_confirmed
+            or self._gave_up_reason is not None
+            or self.context.tasker.stopping
+            or scope is None
+            or scope._stop_requested
+            or not scope.contact_idle()
+        ):
+            raise exc
+        if not scope.close():
+            raise exc
+        from action.combat.input_control import CombatInputScope
+
+        # 观察还要截图，而失败的作用域已经封住；换一个只用来观察的新作用域。
+        self.input_scope = CombatInputScope(self.context, self, generation=uuid4().int)
+        self.input_scope.give_up_battle = True
+        self._gave_up_reason = (
+            scope.failure_reason or getattr(exc, "reason", None) or type(exc).__name__
+        )
+        self._gave_up_at = time.monotonic()
+        self.field_identity = "gave_up"
+        self.logger.warning(
+            "逆冕脚本放弃本场输入（%s），只观察到战斗结束", self._gave_up_reason,
+        )
+
     def _standing_role_replaced(self, display_name: str, detected_cls: str) -> bool:
         """单体场景里站场的逆冕本场确认过，现在场上是别人：本场改为只观察。
 
@@ -514,6 +575,8 @@ class CombatTask:
         if role is None:
             return
         if not self.combat_ui_visible:
+            return
+        if self._gave_up_reason is not None:
             return
         if self._hp_zero_since is not None:
             return
@@ -1500,6 +1563,8 @@ class CombatTask:
         self._ordinary_identity_unknown_since = None
         self._standing_confirmed = False
         self._standing_replaced = False
+        self._gave_up_reason = None
+        self._gave_up_at = None
         self._hold_yielded = False
         self.last_switch_attempt_time = 0.0
         self._switch_attempt_cooldown = 0.0
@@ -1530,9 +1595,9 @@ class CombatTask:
             self.logger.info("识别到战斗退出界面: %s", exit_overlay)
             return "outer_interface"
 
-        # 逆冕被顶替后只等结算页：全灭的瞬间 HUD 还在，按血量 0 退战会让管线在
-        # 战斗没结束时重启 CombatRunner。结算页替换 HUD 后由下面的丢失超时退出。
-        if not self._standing_replaced:
+        # 逆冕被顶替、或脚本已放弃本场输入后只等结算页：全灭的瞬间 HUD 还在，按血量 0 退战
+        # 会让管线在战斗没结束时重启 CombatRunner。结算页替换 HUD 后由下面的丢失超时退出。
+        if not self._standing_replaced and self._gave_up_reason is None:
             hp_exit = self._check_hp_zero_exit(current_hp=current_hp)
             if hp_exit:
                 return hp_exit
