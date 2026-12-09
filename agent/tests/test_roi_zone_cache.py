@@ -1,6 +1,8 @@
 """Incomplete layout scans must not replace or activate a combat calibration."""
 
+import datetime as dt
 import json
+import os
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -16,6 +18,7 @@ from action.basics.InterfaceZone.hud_roi_calibration import (
     HudRoiCalibrationError,
     make_hud_calibration,
 )
+from recognition.exclusives.CheckROIZoneCache import CheckROIZoneCache
 from test_support.fakes import FakeContext, FakeJob
 
 
@@ -77,12 +80,17 @@ def test_failed_capture_preserves_previous_cache(calibration, previous):
 
 def test_successful_capture_saves_complete_cache(calibration):
     controller, path, _, context = calibration
+    before = dt.datetime.now()
 
     assert capture_module.capture_roi_zones(context, controller)
     assert policy.cache_is_ready(controller)
-    assert set(json.loads(path.read_text(encoding="utf-8"))) == {
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert set(saved) == {
         key for key, _, _ in policy.zones_for(controller)
-    }
+    } | {policy.SCANNED_AT_KEY}
+    # A capture records when it happened (to the second); the rescan cadence is judged against it.
+    assert before.replace(microsecond=0) <= policy.scan_time(controller) <= dt.datetime.now()
+    assert capture_module._send_msg.call_args.args[1].startswith("按键偏移已扫描并更新")
 
 
 @pytest.mark.parametrize("box_type", [list, tuple, Rect], ids=["list", "tuple", "sdk-rect"])
@@ -101,7 +109,9 @@ def test_supported_recognition_boxes_save_normalized_geometry(calibration, box_t
     assert capture_module.capture_roi_zones(context, controller, **options)
     if with_hud:
         expected = _cache_with_hud(controller, expected)
-    assert json.loads(path.read_text(encoding="utf-8")) == expected
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved.pop(policy.SCANNED_AT_KEY)
+    assert saved == expected
 
 
 class UnsupportedIterableBox:
@@ -313,7 +323,9 @@ def test_recapture_preserves_hud_only_for_unchanged_layout_and_screen(calibratio
     original = _cache_with_hud(controller, data)
     path.write_text(json.dumps(original), encoding="utf-8")
     assert capture_module.capture_roi_zones(context, controller)
-    assert json.loads(path.read_text(encoding="utf-8")) == original
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved.pop(policy.SCANNED_AT_KEY)
+    assert saved == original
 
 
 @pytest.mark.parametrize("change", ["layout", "screen", "invalid_block", "controller"])
@@ -569,3 +581,170 @@ def test_explicit_hud_load_rejects_unsupported_controller_before_cache_lookup(mo
         load_module.LoadRoiZone().apply_offsets(context, controller_value, hud_screen_size=(1280, 720))
     lookup.assert_not_called()
     assert context.pipeline_overrides == []
+
+
+# ---- rescan cadence: when a complete cache must be captured again ----
+
+WEDNESDAY = dt.datetime(2026, 12, 9, 10, 0, 0)
+
+
+def _write_cache(path, data, scanned=None):
+    saved = dict(data)
+    if scanned is not None:
+        saved[policy.SCANNED_AT_KEY] = scanned
+    path.write_text(json.dumps(saved), encoding="utf-8")
+
+
+@pytest.mark.parametrize(("cadence", "scanned", "stale"), [
+    # Judged by game day (05:00), like the daily ledger.
+    ("daily", "2026-12-09T04:59:59", True),
+    ("daily", "2026-12-09T05:00:00", False),
+    ("daily", "2026-12-08T23:30:00", True),
+    # Weeks start on Monday 05:00; 12-09 is a Wednesday.
+    ("weekly", "2026-12-07T04:59:59", True),
+    ("weekly", "2026-12-07T05:00:00", False),
+    ("weekly", "2026-12-06T20:00:00", True),
+    # Months turn on the 1st at 05:00.
+    ("monthly", "2026-12-01T04:59:59", True),
+    ("monthly", "2026-12-01T05:00:00", False),
+    ("monthly", "2026-11-30T22:00:00", True),
+])
+def test_cadence_expires_at_game_day_boundaries(calibration, cadence, scanned, stale):
+    controller, path, data, _ = calibration
+    _write_cache(path, data, scanned)
+
+    assert policy.cache_is_stale(controller, cadence, WEDNESDAY) is stale
+
+
+@pytest.mark.parametrize("cadence", ["manual", "never", None, "", "weekly-ish", 1])
+def test_no_cadence_means_no_automatic_rescan(calibration, cadence):
+    controller, path, data, _ = calibration
+    _write_cache(path, data, "2020-01-01T00:00:00")
+
+    assert not policy.cache_is_stale(controller, cadence, WEDNESDAY)
+
+
+def test_rescan_reads_the_cadence_from_the_node_attach_then_the_param():
+    assert policy.resolve_rescan({"rescan": "weekly"}, {"rescan": "daily"}) == "weekly"
+    assert policy.resolve_rescan({}, {"rescan": "monthly"}) == "monthly"
+    assert policy.resolve_rescan(None, None) == "never"
+    assert policy.resolve_rescan({"rescan": "每天"}, {}) == "daily"
+
+
+@pytest.mark.parametrize("cadence", ["daily", "weekly", "monthly"])
+def test_missing_or_incomplete_cache_is_not_reported_as_stale(calibration, cadence):
+    controller, path, data, _ = calibration
+    assert not policy.cache_is_stale(controller, cadence, WEDNESDAY)
+    data["skill_zone"] = {"hit": False, "offset": None}
+    _write_cache(path, data, "2020-01-01T00:00:00")
+
+    assert not policy.cache_is_stale(controller, cadence, WEDNESDAY)
+
+
+def test_future_scan_time_does_not_rescan_before_every_battle(calibration):
+    controller, path, data, _ = calibration
+    _write_cache(path, data, "2027-01-01T00:00:00")
+
+    assert not policy.cache_is_stale(controller, "daily", WEDNESDAY)
+
+
+def test_unreadable_scan_time_falls_back_to_the_file_time(calibration):
+    controller, path, data, _ = calibration
+    _write_cache(path, data, "yesterday")
+    stamp = WEDNESDAY - dt.timedelta(days=3)
+    os.utime(path, (stamp.timestamp(), stamp.timestamp()))
+
+    assert policy.scan_time(controller) == dt.datetime.fromtimestamp(stamp.timestamp())
+    assert policy.cache_is_stale(controller, "daily", WEDNESDAY)
+
+
+def test_files_written_before_the_scan_time_use_their_modification_time(calibration):
+    controller, path, data, _ = calibration
+    _write_cache(path, data)
+    stamp = WEDNESDAY - dt.timedelta(hours=1)
+    os.utime(path, (stamp.timestamp(), stamp.timestamp()))
+
+    assert policy.scan_time(controller) == dt.datetime.fromtimestamp(stamp.timestamp())
+    assert not policy.cache_is_stale(controller, "daily", WEDNESDAY)
+
+
+def test_scan_time_accepts_an_offset_bearing_timestamp(calibration):
+    controller, path, data, _ = calibration
+    _write_cache(path, data, "2026-12-09T02:00:00+00:00")
+
+    assert policy.scan_time(controller) == dt.datetime.fromisoformat(
+        "2026-12-09T02:00:00+00:00").astimezone().replace(tzinfo=None)
+
+
+def test_entry_node_applies_fresh_offsets_and_returns_no_hit(calibration):
+    controller, path, data, context = calibration
+    _write_cache(path, data, dt.datetime.now().isoformat(timespec="seconds"))
+    context.node_data["覆盖布局菜单"] = {"enabled": True, "attach": {"rescan": "daily"}}
+
+    result = CheckROIZoneCache().analyze(
+        context, SimpleNamespace(custom_recognition_param={"controller": controller},
+                                 node_name="覆盖布局菜单"),
+    )
+
+    assert result is None
+    assert context.pipeline_overrides
+
+
+def test_entry_node_without_the_option_only_checks_the_file(calibration):
+    controller, path, data, context = calibration
+    _write_cache(path, data, "2020-01-01T00:00:00")
+    context.node_data["覆盖布局菜单"] = {"enabled": False}
+
+    assert CheckROIZoneCache().analyze(
+        context, SimpleNamespace(custom_recognition_param={"controller": controller},
+                                 node_name="覆盖布局菜单"),
+    ) is None
+    assert context.pipeline_overrides
+
+
+@pytest.mark.parametrize(("attach", "status"), [
+    ({"rescan": "daily"}, "stale"), ({"rescan": "weekly"}, "stale"),
+    ({"rescan": "manual"}, None), ({"rescan": "never"}, None),
+])
+def test_expired_cache_hits_for_recapture_and_loads_nothing(calibration, attach, status):
+    controller, path, data, context = calibration
+    _write_cache(path, data, "2020-01-01T00:00:00")
+    before = path.read_bytes()
+    context.node_data["覆盖布局菜单"] = {"enabled": True, "attach": attach}
+
+    result = CheckROIZoneCache().analyze(
+        context, SimpleNamespace(custom_recognition_param={"controller": controller},
+                                 node_name="覆盖布局菜单"),
+    )
+
+    if status is None:
+        assert result is None
+        assert context.pipeline_overrides
+    else:
+        assert result.detail == {"status": "stale", "controller": controller,
+                                 "rescan": attach["rescan"]}
+        assert context.pipeline_overrides == []
+    assert path.read_bytes() == before
+
+
+def test_missing_cache_hits_for_recapture(calibration):
+    controller, path, _, context = calibration
+    context.node_data["覆盖布局菜单"] = {"enabled": True, "attach": {"rescan": "monthly"}}
+
+    result = CheckROIZoneCache().analyze(
+        context, SimpleNamespace(custom_recognition_param={"controller": controller},
+                                 node_name="覆盖布局菜单"),
+    )
+
+    assert result.detail == {"status": "need_cache", "controller": controller, "rescan": "monthly"}
+    assert context.pipeline_overrides == []
+
+
+def test_rescan_clears_once_the_capture_has_written_a_fresh_file(calibration):
+    controller, path, data, context = calibration
+    _write_cache(path, data, "2020-01-01T00:00:00")
+    assert policy.cache_is_stale(controller, "daily")
+
+    assert capture_module.capture_roi_zones(context, controller)
+
+    assert not policy.cache_is_stale(controller, "daily")

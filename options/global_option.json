@@ -1,7 +1,7 @@
 {
     "global_option": [
         "切换服务器",
-        "缓存组件信息",
+        "按键偏移重扫频率",
         "角色缓存更新频率",
         "角色缓存刷新时间",
         "多账号缓存",
@@ -149,25 +149,69 @@
                 }
             ]
         },
-        "缓存组件信息": {
-            "label": "$option.缓存组件信息.label",
-            "description": "$option.缓存组件信息.description",
-            "type": "switch",
-            "default_case": "No",
+        "按键偏移重扫频率": {
+            "label": "$option.按键偏移重扫频率.label",
+            "description": "$option.按键偏移重扫频率.description",
+            "type": "select",
+            "default_case": "每天",
             "cases": [
                 {
-                    "name": "Yes",
+                    "name": "每天",
+                    "label": "$case.按键偏移重扫频率.每天",
                     "pipeline_override": {
                         "覆盖布局菜单": {
-                            "enabled": true
+                            "enabled": true,
+                            "attach": {
+                                "rescan": "daily"
+                            }
                         }
                     }
                 },
                 {
-                    "name": "No",
+                    "name": "每周",
+                    "label": "$case.按键偏移重扫频率.每周",
                     "pipeline_override": {
                         "覆盖布局菜单": {
-                            "enabled": false
+                            "enabled": true,
+                            "attach": {
+                                "rescan": "weekly"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "每月",
+                    "label": "$case.按键偏移重扫频率.每月",
+                    "pipeline_override": {
+                        "覆盖布局菜单": {
+                            "enabled": true,
+                            "attach": {
+                                "rescan": "monthly"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "仅手动",
+                    "label": "$case.按键偏移重扫频率.仅手动",
+                    "pipeline_override": {
+                        "覆盖布局菜单": {
+                            "enabled": true,
+                            "attach": {
+                                "rescan": "manual"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "关闭",
+                    "label": "$case.按键偏移重扫频率.关闭",
+                    "pipeline_override": {
+                        "覆盖布局菜单": {
+                            "enabled": false,
+                            "attach": {
+                                "rescan": "never"
+                            }
                         }
                     }
                 }

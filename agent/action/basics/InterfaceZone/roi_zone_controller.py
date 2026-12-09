@@ -4,6 +4,7 @@ ROI 区偏移：控制器类型、默认 zones 与 debug 校准文件路径
 """
 
 from pathlib import Path
+import datetime as dt
 import json
 import math
 from typing import Any
@@ -86,16 +87,21 @@ def parse_param(raw_param: Any) -> dict[str, Any]:
     return {}
 
 
-def cache_is_ready(controller: str) -> bool:
+def _read_cache(controller: str) -> dict[str, Any] | None:
     path = offset_path(controller)
     if not path.exists():
-        return False
+        return None
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-    except (OSError, json.JSONDecodeError):
-        return False
-    if not isinstance(data, dict):
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def cache_is_ready(controller: str) -> bool:
+    data = _read_cache(controller)
+    if data is None:
         return False
     for key, _, _ in zones_for(controller):
         zone = data.get(key)
@@ -114,3 +120,73 @@ def cache_is_ready(controller: str) -> bool:
         ):
             return False
     return True
+
+
+# 采集链成功一次记一次扫描时间；档位按游戏日（05:00 翻篇）比较，与日常账本一致。
+SCANNED_AT_KEY = "scanned_at"
+GAME_DAY_START = dt.timedelta(hours=5)
+RESCAN_CADENCES = ("daily", "weekly", "monthly", "manual", "never")
+_RESCAN_ALIASES = {
+    "daily": "daily", "day": "daily", "每天": "daily", "每日": "daily",
+    "weekly": "weekly", "week": "weekly", "每周": "weekly",
+    "monthly": "monthly", "month": "monthly", "每月": "monthly",
+    "manual": "manual", "仅手动": "manual",
+    "never": "never", "none": "never", "off": "never", "关闭": "never",
+}
+
+
+def normalize_rescan(value: Any) -> str:
+    """Cadence name; anything unreadable means no automatic rescan."""
+    key = value.strip().lower() if isinstance(value, str) else ""
+    return _RESCAN_ALIASES.get(key, "never")
+
+
+def resolve_rescan(attach: Any, params: Any) -> str:
+    """The cadence on the entry node (options write attach), else on the recognition param."""
+    attach = attach if isinstance(attach, dict) else {}
+    params = params if isinstance(params, dict) else {}
+    return normalize_rescan(attach.get("rescan", params.get("rescan")))
+
+
+def scan_time(controller: str) -> dt.datetime | None:
+    """When the offsets were last captured: the recorded time, else the file's mtime."""
+    path = offset_path(controller)
+    data = _read_cache(controller)
+    recorded = (data or {}).get(SCANNED_AT_KEY)
+    if isinstance(recorded, str):
+        try:
+            parsed = dt.datetime.fromisoformat(recorded)
+        except ValueError:
+            parsed = None
+        if parsed is not None:
+            if parsed.tzinfo is not None:
+                parsed = parsed.astimezone().replace(tzinfo=None)
+            return parsed
+    try:
+        return dt.datetime.fromtimestamp(path.stat().st_mtime)
+    except OSError:
+        return None
+
+
+def _period_key(moment: dt.datetime, cadence: str):
+    day = (moment - GAME_DAY_START).date()
+    if cadence == "daily":
+        return day.isoformat()
+    if cadence == "weekly":
+        return day.isocalendar()[:2]
+    return day.year, day.month
+
+
+def cache_is_stale(controller: str, cadence: Any, now: dt.datetime | None = None) -> bool:
+    """A complete cache older than the cadence asks; missing or incomplete is not "stale"."""
+    cadence = normalize_rescan(cadence)
+    if cadence not in ("daily", "weekly", "monthly") or not cache_is_ready(controller):
+        return False
+    scanned = scan_time(controller)
+    if scanned is None:
+        return True
+    now = now or dt.datetime.now()
+    if scanned > now:
+        # A clock that went backwards must not trigger a capture before every battle.
+        return False
+    return _period_key(scanned, cadence) != _period_key(now, cadence)

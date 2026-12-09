@@ -7,6 +7,7 @@ MAA_Punish
 from maa.context import Context
 from maa.define import Rect
 import copy
+import datetime as dt
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,7 @@ from action.basics.InterfaceZone.hud_roi_calibration import (
 )
 
 from action.basics.InterfaceZone.roi_zone_controller import (
+    SCANNED_AT_KEY,
     offset_path,
     zones_for,
 )
@@ -95,10 +97,12 @@ def capture_roi_zones(context: Context, controller: str, *,
         _send_msg(context, f"HUD校准无效，未更新缓存: {error}")
         return False
 
+    result[SCANNED_AT_KEY] = dt.datetime.now().isoformat(timespec="seconds")
     if not _save_cache(context, output_path, result):
         return False
 
     print(f"capture_roi_zones controller={controller} saved to {output_path}")
+    _send_msg(context, f"按键偏移已扫描并更新（{result[SCANNED_AT_KEY]}）")
     return True
 
 

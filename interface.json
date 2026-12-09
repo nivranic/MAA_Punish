@@ -292,6 +292,10 @@
                     "enabled": false
                 },
                 {
+                    "name": "手动更新组件区域",
+                    "enabled": false
+                },
+                {
                     "name": "重置日常断点",
                     "enabled": false
                 },
