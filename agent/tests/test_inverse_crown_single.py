@@ -720,3 +720,74 @@ def test_full_resource_endpoint_glow_does_not_accept_gaps_or_screen_flash(appear
         frame[:] = 255
     expected = "full" if appearance == "warm_endpoint" else "unknown"
     assert module._stationary_resource_appearance(frame, geometry) == expected
+
+
+# ---- 2026-12-09 囚笼地狱：大招演出约 4 s 就结束，资源条在实战背景下读不出「空」 ----
+
+
+def _press_ultimate(monkeypatch, *, appearance):
+    role, combat, context, controller, clock = setup_role(monkeypatch)
+    warnings = []
+    monkeypatch.setattr(role.action.logger, "warning", lambda fmt, *args: warnings.append(fmt % args))
+    observations(monkeypatch, role, [dict(ultimate_ready=YES)] + [dict(resource_appearance=appearance)] * 8)
+    role.do_perform()
+    assert role.phase == "ultimate_finish" and not warnings
+    return role, combat, context, controller, clock, warnings, clock.now
+
+
+def _downs(controller):
+    return [post for post in controller.posts if isinstance(post, tuple)]
+
+
+def test_ultimate_finish_resumes_when_the_bar_stops_reading_full(monkeypatch):
+    role, combat, context, controller, clock, warnings, released = _press_ultimate(monkeypatch, appearance="unknown")
+    context.recognition_map[module._SPECIAL_BALL_NODE] = make_hit()
+
+    clock.now = released + module._SINGLE_FINISH_RESUME_SECONDS - 0.5
+    role.do_perform()
+    assert role.phase == "ultimate_finish" and not warnings
+    assert _downs(controller) == [("down", 1000, 650)]
+
+    clock.now = released + module._SINGLE_FINISH_RESUME_SECONDS
+    role.do_perform()
+    assert role.phase == "prepare" and role._single_finish_started is None
+    assert len(warnings) == 1
+    assert warnings[0].startswith("inverse_crown_single ultimate_finish_wait_bounded resource=unknown elapsed=")
+    assert float(warnings[0].rsplit("=", 1)[1].removesuffix("s")) >= module._SINGLE_FINISH_RESUME_SECONDS
+    # Waiting posted nothing; the next frame resumes the ordinary input.
+    assert _downs(controller) == [("down", 1000, 650)]
+    assert combat.input_scope.owned_contact is None and not context.actions
+    role.do_perform()
+    assert _downs(controller) == [("down", 1000, 650), ("down", 975, 510), ("down", 1105, 500)]
+
+
+def test_ultimate_finish_bar_still_full_keeps_waiting_and_empty_still_counts_as_consumed(monkeypatch):
+    role, combat, _, controller, clock = setup_role(monkeypatch)
+    warnings = []
+    monkeypatch.setattr(role.action.logger, "warning", lambda fmt, *args: warnings.append(fmt % args))
+    observations(monkeypatch, role, [
+        dict(ultimate_ready=YES), dict(resource_appearance="full"),
+        dict(resource_appearance="full"), dict(resource_appearance="empty"),
+    ])
+    role.do_perform()
+    released = clock.now
+    for _ in range(2):
+        clock.now = released + module._SINGLE_FINISH_RESUME_SECONDS + 1
+        role.do_perform()
+        assert role.phase == "ultimate_finish" and not warnings
+    assert _downs(controller) == [("down", 1000, 650)]
+
+    role.do_perform()
+    assert role.phase == "prepare" and not warnings
+    assert _downs(controller) == [("down", 1000, 650)]
+
+
+def test_ultimate_finish_without_a_press_never_resumes_on_an_unclear_bar(monkeypatch):
+    role, combat, _, controller, clock, warnings, released = _press_ultimate(monkeypatch, appearance="unknown")
+    # A role already in the stage (not the press that set the marker) keeps the old rule:
+    # only a bar that reads empty leaves the stage.
+    role._single_finish_started = None
+    clock.now = released + module._SINGLE_FINISH_RESUME_SECONDS + 1
+    role.do_perform()
+    assert role.phase == "ultimate_finish" and not warnings
+    assert _downs(controller) == [("down", 1000, 650)]

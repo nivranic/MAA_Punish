@@ -65,6 +65,10 @@ _SINGLE_PREPARE_TIMEOUT = 30.0
 # 2026-12-07 囚笼 A 区地狱首战：技能 2 s 松手后 15 s 内 HUD 没回来，预算耗尽抛 CombatInputError，
 # 失效保护顺手停掉了整条任务链。本阶段只观察、不发输入，预算放到 45 s；演出实际时长等连续录像标定。
 _SINGLE_FINISH_TIMEOUT = 45.0
+# 2026-12-09 囚笼 C 区地狱：大招演出约 4 s（录像 128–131 s 为过场帧，132 s HUD 回来），资源条也从红满
+# 变成空槽，但「空」要 639 个像素全部落在训练场标定的窄色带里，实战背景下一直是 unknown，站桩 32 s
+# 后才碰上一帧命中，松手后 15 s 阵亡。松手满此时长、HUD 可读且资源条不再是满的，就回到准备阶段。
+_SINGLE_FINISH_RESUME_SECONDS = 6.0
 _SINGLE_SKILL_HOLD_SECONDS = 2.0
 
 # Budgets for the experimental signal-driven consumer. The live single-target
@@ -494,6 +498,7 @@ class InverseCrown(BaseRole):
 
     def _single_prepare(self) -> None:
         self.phase = "prepare"
+        self._single_finish_started = None
         self._stationary_deadline = self.combat.input_scope.monotonic() + _SINGLE_PREPARE_TIMEOUT
 
     def _single_ultimate(self, snapshot, *, should_stop=None) -> None:
@@ -508,6 +513,21 @@ class InverseCrown(BaseRole):
         )
         self.phase = "ultimate_finish"
         self._stationary_deadline = scope.monotonic() + _SINGLE_FINISH_TIMEOUT
+        self._single_finish_started = scope.monotonic()
+
+    def _single_finish_wait_expired(self, scope, snapshot) -> bool:
+        """The ultimate's cinematic is over for all the strategy can observe.
+
+        A frame with readable HP is back and the bar is no longer in the full state that
+        authorized the skill. That is not proof of consumption, so prepare still gates the
+        next skill on a fresh full bar and ring. A bar that still reads full keeps waiting.
+        """
+        started = getattr(self, "_single_finish_started", None)
+        return (
+            started is not None
+            and snapshot.resource_appearance != "full"
+            and scope.monotonic() - started >= _SINGLE_FINISH_RESUME_SECONDS
+        )
 
     def _try_single_dispatch_ultimate(self, scope) -> bool:
         combat = self.combat
@@ -572,7 +592,8 @@ class InverseCrown(BaseRole):
         An activated special-ring match starts the special/attack pair. The
         required attack is always released before considering an ultimate.
         Full resource plus the illuminated skill button authorizes the skill,
-        and a later empty resource observation confirms its consumption.
+        and a later empty resource observation confirms its consumption. A bar
+        that only stops reading full ends the wait as well, without claiming it.
         """
         scope = self.combat.input_scope
         if scope is None:
@@ -606,6 +627,13 @@ class InverseCrown(BaseRole):
             if self.phase == "ultimate_finish":
                 if snapshot.resource_appearance == "empty":
                     self.action.logger.info("inverse_crown_single ultimate_resource_consumed=true")
+                    self._single_prepare()
+                elif self._single_finish_wait_expired(scope, snapshot):
+                    self.action.logger.warning(
+                        "inverse_crown_single ultimate_finish_wait_bounded resource=%s elapsed=%.1fs",
+                        snapshot.resource_appearance,
+                        scope.monotonic() - self._single_finish_started,
+                    )
                     self._single_prepare()
                 return
             if snapshot.ultimate_ready is _Signal.YES:
