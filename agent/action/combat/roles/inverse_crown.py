@@ -41,7 +41,12 @@ import numpy as np
 from action.combat.core.role import BaseRole
 from action.combat.core.provider import HpObservation
 from action.combat.config.inverse_crown_profile import InverseCrownUnavailable
-from action.combat.input_control import CombatHoldStartTimeout, CombatInputError, CombatTapStartTimeout
+from action.combat.input_control import (
+    CombatHoldStartTimeout,
+    CombatHoldYielded,
+    CombatInputError,
+    CombatTapStartTimeout,
+)
 from action.combat.input_control import primary_input_position
 from action.basics.InterfaceZone import roi_zone_controller as roi_zones
 from action.basics.InterfaceZone.hud_roi_calibration import hud_overrides_from_cache
@@ -144,6 +149,14 @@ def _stationary_special_color(image, node) -> str:
         ):
             return color
     return "unknown"
+
+
+class _HoldYielded(BaseException):
+    """A hold released because the battle ended (or the standing character fell).
+
+    Raised only after the scope confirmed the release. It is not an Exception on purpose:
+    the stage handlers that fail the scope on any error must not see it; only do_perform does.
+    """
 
 
 class _Signal(Enum):
@@ -428,10 +441,14 @@ class InverseCrown(BaseRole):
 
     def do_perform(self) -> None:
         if self.inverse_crown_profile.enabled:
-            if self.inverse_crown_profile.scene == "single":
-                self._perform_single()
-            else:
-                self._perform_stationary()
+            try:
+                if self.inverse_crown_profile.scene == "single":
+                    self._perform_single()
+                else:
+                    self._perform_stationary()
+            except _HoldYielded:
+                # Nothing more to input this battle; the session's loop ends it.
+                return
             return
         if self.combat.context.tasker.stopping:
             return
@@ -476,6 +493,8 @@ class InverseCrown(BaseRole):
 
         def observe(_image):
             if self.combat._hp_zero_since is not None:
+                if self.combat.battle_over_for_hold("hp_zero"):
+                    raise CombatHoldYielded("hp_zero")
                 scope.request_stop("hp_zero")
                 raise CombatInputError("inverse_crown:hp_zero")
             return True  # shared stop/death checks passed; the scope times the hold
@@ -487,7 +506,17 @@ class InverseCrown(BaseRole):
             start_deadline=start_deadline,
             minimum_hold=seconds,
             should_stop=should_stop,
+            yield_on_end=True,
         )
+        if completed is not True and self.combat._hold_yielded:
+            # The battle ended (or the standing character fell) inside this hold. Release was
+            # confirmed by the scope; the session's own loop ends the fight from the same reason.
+            self.action.logger.info(
+                "inverse_crown_single hold_yielded reason=%s input=%s",
+                self.combat.out_of_combat_reason, node_name,
+            )
+            self._single_prepare()
+            raise _HoldYielded(self.combat.out_of_combat_reason)
         if completed is not True or scope.owned_contact is not None or scope.release_pending:
             raise CombatInputError("inverse_crown:single_hold_unconfirmed")
         scope.assert_active()
@@ -662,6 +691,9 @@ class InverseCrown(BaseRole):
             # No usable special or ultimate yet. Ordinary attacks replenish
             # blade resource without consuming a teammate's switch/QTE button.
             self._rebuild_stationary_resource(snapshot, defer_expired=True)
+        except _HoldYielded:
+            # The scope already released cleanly; this is not a failed stage.
+            raise
         except BaseException as exc:
             failed_phase = self.phase
             self.phase = "recover"

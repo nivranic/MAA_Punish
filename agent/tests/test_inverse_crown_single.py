@@ -791,3 +791,68 @@ def test_ultimate_finish_without_a_press_never_resumes_on_an_unclear_bar(monkeyp
     role.do_perform()
     assert role.phase == "ultimate_finish" and not warnings
     assert _downs(controller) == [("down", 1000, 650)]
+
+
+# ---- 2026-12-09 囚笼第二场：结算页落在长按里，长按失败顺手停了整条任务 ----
+
+
+def _hold_with_shared_observation(monkeypatch, *, reason):
+    role, combat, context, controller, clock = setup_role(monkeypatch)
+    context.recognition_map[module._SPECIAL_BALL_NODE] = make_hit()
+    observations(monkeypatch, role, [{}])
+    warnings = []
+    monkeypatch.setattr(role.action.logger, "warning", lambda fmt, *args: warnings.append(fmt % args))
+
+    def shared_observe(_image):
+        combat.out_of_combat_reason = reason
+        return True
+
+    monkeypatch.setattr(combat, "observe_hold_state", shared_observe)
+    return role, combat, context, controller, warnings
+
+
+def test_battle_ending_inside_a_hold_releases_it_and_ends_the_fight_normally(monkeypatch):
+    role, combat, context, controller, warnings = _hold_with_shared_observation(monkeypatch, reason="outer_interface")
+    role.do_perform()  # returns: the session's own loop now sees the result page and exits
+    assert combat._hold_yielded and combat.out_of_combat_reason == "outer_interface"
+    assert not combat.input_scope.blocked and combat.input_scope.owned_contact is None
+    assert not combat.input_scope.release_pending and not combat.input_scope.stop_unconfirmed
+    # One contact, released; the chained attack hold never started; nothing asked the task to stop.
+    assert _downs(controller) == [("down", 975, 510)]
+    assert controller.posts.count("up") == 1
+    assert context.tasker.stop_requests == 0 and not warnings
+    assert role.phase == "prepare"
+
+
+def test_standing_character_falling_inside_a_hold_switches_to_watching(monkeypatch):
+    role, combat, context, controller, _ = _hold_with_shared_observation(monkeypatch, reason="")
+    monkeypatch.setattr(combat, "observe_hold_state", lambda _image: False)
+    warnings = []
+    monkeypatch.setattr(combat.logger, "warning", lambda fmt, *args: warnings.append(fmt % args))
+    combat._standing_confirmed = True
+    combat._hp_zero_since = 1.0  # the first zero read arrives while the ball is held down
+    role.do_perform()
+    assert combat._hold_yielded and combat._standing_replaced
+    assert warnings == ["逆冕已不在场上（血量读数为 0），本场不再输入，等战斗结束"]
+    assert _downs(controller) == [("down", 975, 510)]
+    assert controller.posts.count("up") == 1
+    assert not combat.input_scope.blocked and context.tasker.stop_requests == 0
+
+
+def test_a_stop_request_inside_a_hold_still_stops_everything(monkeypatch):
+    role, combat, context, controller, _ = _hold_with_shared_observation(monkeypatch, reason="stopped")
+    with pytest.raises(CombatInputError, match="共享观察确认停止主输入"):
+        role.do_perform()
+    assert not combat._hold_yielded
+    assert combat.input_scope.blocked and context.tasker.stop_requests == 1
+    assert _downs(controller) == [("down", 975, 510)] and controller.posts.count("up") == 1
+
+
+def test_zero_hp_inside_a_hold_without_a_confirmed_standing_character_still_stops(monkeypatch):
+    role, combat, context, controller, _ = _hold_with_shared_observation(monkeypatch, reason="")
+    monkeypatch.setattr(combat, "observe_hold_state", lambda _image: False)
+    combat._hp_zero_since = 1.0
+    with pytest.raises(CombatInputError, match="inverse_crown:hp_zero"):
+        role.do_perform()
+    assert not combat._hold_yielded and not combat._standing_replaced
+    assert context.tasker.stop_requests == 1 and controller.posts.count("up") == 1

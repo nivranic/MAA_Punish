@@ -186,6 +186,8 @@ class CombatTask:
         # 站场的逆冕本场确认过、之后被别人顶替：剩下的战斗只观察，不再输入。
         self._standing_confirmed = False
         self._standing_replaced = False
+        # 专项长按因为战斗结束而松手：不算失败，由主循环按退出原因正常收尾。
+        self._hold_yielded = False
         self.r3_identity_grace_until: float | None = None
         self.fresh_entry = None
         self._entry_start_attempted = False
@@ -410,6 +412,34 @@ class CombatTask:
         self._ordinary_identity_unknown_since = None
         self._standing_confirmed = True
 
+    BATTLE_OVER_REASONS = frozenset({"outer_interface", "combat_ui_lost", "combat_end_condition"})
+
+    def battle_over_for_hold(self, reason: str) -> bool:
+        """单体场景的专项长按遇到这些原因时松手即可，不算失败、不停任务。
+
+        战斗本身结束（结算页、HUD 消失、结束条件），或者站场的逆冕确认过之后血量读到 0。
+        2026-12-09 囚笼：结算页落在长按里，长按失败顺手请求了停任务，管线没走到下一关。
+        """
+        if reason in self.BATTLE_OVER_REASONS:
+            return True
+        return reason == "hp_zero" and self._standing_may_leave()
+
+    def _standing_may_leave(self) -> bool:
+        if (
+            not self.inverse_crown_profile.enabled
+            or self.inverse_crown_profile.scene != "single"
+            or not self._standing_confirmed
+        ):
+            return False
+        self._mark_standing_replaced("血量读数为 0")
+        return True
+
+    def _mark_standing_replaced(self, evidence: str) -> None:
+        if not self._standing_replaced:
+            self._standing_replaced = True
+            self.field_identity = "replaced"
+            self.logger.warning("逆冕已不在场上（%s），本场不再输入，等战斗结束", evidence)
+
     def _standing_role_replaced(self, display_name: str, detected_cls: str) -> bool:
         """单体场景里站场的逆冕本场确认过，现在场上是别人：本场改为只观察。
 
@@ -426,14 +456,7 @@ class CombatTask:
             or not self._standing_confirmed
         ):
             return False
-        if not self._standing_replaced:
-            self._standing_replaced = True
-            self.field_identity = "replaced"
-            self.logger.warning(
-                "逆冕已不在场上（识别为 %s / %s），本场不再输入，等战斗结束",
-                display_name,
-                detected_cls,
-            )
+        self._mark_standing_replaced(f"识别为 {display_name} / {detected_cls}")
         return True
 
     def _defer_ordinary_identity_unknown(self, role: BaseRole) -> bool:
@@ -1477,6 +1500,7 @@ class CombatTask:
         self._ordinary_identity_unknown_since = None
         self._standing_confirmed = False
         self._standing_replaced = False
+        self._hold_yielded = False
         self.last_switch_attempt_time = 0.0
         self._switch_attempt_cooldown = 0.0
         self._role_swap_cd_until = {}

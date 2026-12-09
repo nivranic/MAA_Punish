@@ -40,6 +40,14 @@ class CombatHoldStartTimeout(CombatInputTimeout):
         self.checked_at = checked_at
 
 
+class CombatHoldYielded(CombatInputError):
+    """The hold's owner saw the battle end; the contact is released and nothing is failed."""
+
+    def __init__(self, reason: str):
+        super().__init__(f"长按期间战斗已结束: {reason}")
+        self.reason = reason
+
+
 _PRIMARY_NODES = frozenset(
     ("攻击", "按下攻击", "技能", "长按1号球", *(f"消球{i}" for i in range(1, 9)))
 )
@@ -426,9 +434,14 @@ class CombatInputScope:
                     self.request_stop("observation_stop")
                     raise CombatInputError("共享观察要求停止")
                 image = self.capture_frame(deadline=deadline)
-                completed = (
-                    observe(image) is True and self.monotonic() >= earliest_finish
-                )
+                try:
+                    observed = observe(image) is True
+                except CombatHoldYielded:
+                    # finally releases the contact. The battle ended, so the hold is not a failure.
+                    if getattr(self, "combat", None) is not None:
+                        self.combat._hold_yielded = True
+                    break
+                completed = observed and self.monotonic() >= earliest_finish
                 self.assert_active()
                 if self.monotonic() >= deadline:
                     raise CombatInputTimeout("观察返回时已超过持有期限")

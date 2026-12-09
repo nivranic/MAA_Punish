@@ -37,7 +37,7 @@ from typing import Any
 
 from action.combat.config.LoadSetting import ROLE_ACTIONS
 from action.combat.capture import capture_frame
-from action.combat.input_control import CombatInputError
+from action.combat.input_control import CombatHoldYielded, CombatInputError
 from action.combat.reactive_dodge import auto_dodge
 from action.combat.qte_release import click_any_release_qte
 from action.combat.actions.assist_state import AssistReleaseTracker
@@ -150,9 +150,14 @@ class CombatActions:
         )
 
     def hold_primary_input(
-        self, node_name, *, duration, observe, should_stop=None, start_deadline=None, minimum_hold=0.0
+        self, node_name, *, duration, observe, should_stop=None, start_deadline=None, minimum_hold=0.0,
+        yield_on_end=False,
     ):
-        """专项单触点主动作；观察回调须无攻击、闪避或辅助输入。"""
+        """专项单触点主动作；观察回调须无攻击、闪避或辅助输入。
+
+        yield_on_end：战斗本身结束（结算页、HUD 消失）时松手并抛 CombatHoldYielded，不停整条任务；
+        其余停止原因照旧 request_stop。
+        """
         combat = self._combat_task()
         scope = getattr(combat, "input_scope", None)
         if scope is None:
@@ -163,7 +168,10 @@ class CombatActions:
 
         def observe_frame(image):
             if shared_observe(image):
-                scope.request_stop(combat.out_of_combat_reason or "observation_stop")
+                reason = combat.out_of_combat_reason or "observation_stop"
+                if yield_on_end and combat.battle_over_for_hold(reason):
+                    raise CombatHoldYielded(reason)
+                scope.request_stop(reason)
                 raise CombatInputError("共享观察确认停止主输入")
             return observe(image)
 
