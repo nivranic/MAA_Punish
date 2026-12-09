@@ -1,6 +1,6 @@
 """Opt-in configuration and fail-closed entry, without claiming game acceptance."""
 
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from types import SimpleNamespace
 
 import pytest
@@ -448,3 +448,113 @@ def test_team_template_field_validates_and_from_node_data_roundtrips():
         InverseCrownProfile(team_template="frost")
     node = {"attach": {"inverse_crown_profile": {"enabled": True, "scene": "single", "team_template": "ice"}}}
     assert InverseCrownProfile.from_node_data(node).team_template == "ice"
+
+
+# ---- 2026-12-09 囚笼 A 区地狱：逆冕阵亡后游戏自动换人，识别到队友不该拒绝 ----
+
+
+def _standing_combat(monkeypatch, *, scene="single"):
+    combat = _combat()
+    combat.inverse_crown_profile = replace(combat.inverse_crown_profile, scene=scene)
+    combat.team = TeamSnapshot(R="GeneralFight", B="InverseCrown", Y="Spectre", current="B")
+    combat.roles = {
+        color: role_factory.create_role(combat, color, combat.team.cls_at(color))
+        for color in ("R", "B", "Y")
+    }
+    monkeypatch.setattr("action.combat.core.session.is_cls_on_field", lambda *_args: True)
+    assert combat.refresh_field_role(combat.roles["B"]) is False
+    assert combat.field_identity == "confirmed" and combat._standing_confirmed
+    return combat
+
+
+def test_standing_role_replaced_by_a_teammate_watches_the_rest_without_input(monkeypatch):
+    combat = _standing_combat(monkeypatch)
+    role = combat.roles["B"]
+    warnings = []
+    monkeypatch.setattr(combat.logger, "warning", lambda fmt, *args: warnings.append(fmt % args))
+    monkeypatch.setattr("action.combat.core.session.is_cls_on_field", lambda *_args: False)
+    monkeypatch.setattr(
+        "action.combat.core.session.detect_current_role",
+        lambda *args, **kwargs: ("万事·明晰梦", "GeneralFight"),
+    )
+
+    assert combat.refresh_field_role(role) is True
+    assert combat._standing_replaced and combat.field_identity == "replaced"
+    assert warnings == ["逆冕已不在场上（识别为 万事·明晰梦 / GeneralFight），本场不再输入，等战斗结束"]
+    assert combat.team.current == "B" and combat.team.B == "InverseCrown"
+    assert combat.context.actions == [] and combat.context.tasker.controller.clicks == []
+
+    # Every later frame returns at once: no detection, no input, one warning per battle.
+    monkeypatch.setattr("action.combat.core.session.is_cls_on_field", lambda *_args: pytest.fail("still probing"))
+    monkeypatch.setattr(
+        "action.combat.core.session.detect_current_role",
+        lambda *args, **kwargs: pytest.fail("still detecting"),
+    )
+    assert combat.refresh_field_role(role) is True
+    assert len(warnings) == 1 and combat.context.actions == []
+
+    combat._clear_combat_state()
+    assert not combat._standing_replaced and not combat._standing_confirmed
+
+
+@pytest.mark.parametrize("detected", [("万事·明晰梦", "GeneralFight"), ("布偶熊·骇影", "Spectre")])
+def test_replaced_standing_role_waits_for_the_result_page_not_for_zero_hp(monkeypatch, detected):
+    combat = _standing_combat(monkeypatch)
+    clock = [100.0]
+    monkeypatch.setattr("action.combat.core.session.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("action.combat.core.session.is_cls_on_field", lambda *_args: False)
+    monkeypatch.setattr(
+        "action.combat.core.session.detect_current_role", lambda *args, **kwargs: detected
+    )
+    assert combat.refresh_field_role(combat.roles["B"]) is True
+
+    combat._in_combat = True
+    hit = make_hit()
+    hit.best_result.text = "0/100"
+    combat.context.recognition_map["检查血量"] = hit
+    combat.context.recognition_map["战斗中"] = make_hit()
+    # The whole team is down but the HUD is still up: keep watching, never leave on hp_zero.
+    for _ in range(12):
+        clock[0] += 1.0
+        assert combat._check_combat_presence() == ""
+    assert combat.out_of_combat_reason == "" and combat._standing_replaced
+
+    # The result page replaces the HUD: the ordinary eight-second loss ends the fight.
+    combat.context.recognition_map["战斗中"] = None
+    for _ in range(8):
+        clock[0] += 1.0
+        assert combat._check_combat_presence() == ""
+    clock[0] += 1.5
+    assert combat._check_combat_presence() == "combat_ui_lost"
+    assert combat.context.actions == []
+
+
+def test_a_standing_role_never_confirmed_this_battle_is_still_rejected(monkeypatch):
+    combat = _combat()
+    combat.inverse_crown_profile = replace(combat.inverse_crown_profile, scene="single")
+    combat.team = TeamSnapshot(R="GeneralFight", B="InverseCrown", Y="Spectre", current="B")
+    combat.roles = {
+        color: role_factory.create_role(combat, color, combat.team.cls_at(color))
+        for color in ("R", "B", "Y")
+    }
+    monkeypatch.setattr("action.combat.core.session.is_cls_on_field", lambda *_args: False)
+    monkeypatch.setattr(
+        "action.combat.core.session.detect_current_role",
+        lambda *args, **kwargs: ("万事·明晰梦", "GeneralFight"),
+    )
+    # An entry that never saw the standing character is an entry problem, not a defeat.
+    with pytest.raises(InverseCrownUnavailable, match="field_identity_unknown"):
+        combat.refresh_field_role(combat.roles["B"])
+    assert not combat._standing_replaced and combat.context.actions == []
+
+
+def test_other_scenes_keep_rejecting_a_replaced_standing_role(monkeypatch):
+    combat = _standing_combat(monkeypatch, scene="multi")
+    monkeypatch.setattr("action.combat.core.session.is_cls_on_field", lambda *_args: False)
+    monkeypatch.setattr(
+        "action.combat.core.session.detect_current_role",
+        lambda *args, **kwargs: ("布偶熊·骇影", "Spectre"),
+    )
+    with pytest.raises(InverseCrownUnavailable, match="field_identity_mismatch"):
+        combat.refresh_field_role(combat.roles["B"])
+    assert not combat._standing_replaced and combat.context.actions == []

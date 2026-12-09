@@ -183,6 +183,9 @@ class CombatTask:
             self.input_scope = CombatInputScope(context, self, generation=uuid4().int)
         self.field_identity = "unknown"
         self._ordinary_identity_unknown_since: float | None = None
+        # 站场的逆冕本场确认过、之后被别人顶替：剩下的战斗只观察，不再输入。
+        self._standing_confirmed = False
+        self._standing_replaced = False
         self.r3_identity_grace_until: float | None = None
         self.fresh_entry = None
         self._entry_start_attempted = False
@@ -405,6 +408,33 @@ class CombatTask:
             )
         self.field_identity = "confirmed"
         self._ordinary_identity_unknown_since = None
+        self._standing_confirmed = True
+
+    def _standing_role_replaced(self, display_name: str, detected_cls: str) -> bool:
+        """单体场景里站场的逆冕本场确认过，现在场上是别人：本场改为只观察。
+
+        阵亡后游戏把操作权交给还活着的队友，之后每拍的身份校验都会拒绝（2026-12-09
+        囚笼 A 区地狱：阵亡 5 秒后以 field_identity_unknown 拒绝，整条任务在战斗还没
+        结束时就被停掉）。这个场景对队友没有打法，所以不再输入，等结算页出现后正常
+        返回，管线照常走后续关卡。本场从没确认过逆冕的属于进战问题，仍由调用方拒绝。
+        """
+        if (
+            detected_cls == "InverseCrown"
+            or display_name == "未知"
+            or not self.inverse_crown_profile.enabled
+            or self.inverse_crown_profile.scene != "single"
+            or not self._standing_confirmed
+        ):
+            return False
+        if not self._standing_replaced:
+            self._standing_replaced = True
+            self.field_identity = "replaced"
+            self.logger.warning(
+                "逆冕已不在场上（识别为 %s / %s），本场不再输入，等战斗结束",
+                display_name,
+                detected_cls,
+            )
+        return True
 
     def _defer_ordinary_identity_unknown(self, role: BaseRole) -> bool:
         """Pause ordinary protected input while a fresh frame can restore identity."""
@@ -817,6 +847,8 @@ class CombatTask:
             self._last_field_cls = detected_cls
             self.current_role_name = display_name
             return False
+        if protected and self._standing_replaced:
+            return True
         if protected:
             require_inverse_crown_identity(role)
             # A missing frame or hidden HUD does not positively identify the
@@ -866,6 +898,8 @@ class CombatTask:
                 not self.inverse_crown_profile.enabled or self.inverse_crown_profile.scene == "single"
             ):
                 return self._defer_ordinary_identity_unknown(role)
+            if self._standing_role_replaced(display_name, detected_cls):
+                return True
             self._require_field_identity(role, display_name, detected_cls)
             return False
         if detected_cls == role.cls_name or display_name == "未知":
@@ -1441,6 +1475,8 @@ class CombatTask:
         self._last_field_cls = ""
         self.field_identity = "unknown"
         self._ordinary_identity_unknown_since = None
+        self._standing_confirmed = False
+        self._standing_replaced = False
         self.last_switch_attempt_time = 0.0
         self._switch_attempt_cooldown = 0.0
         self._role_swap_cd_until = {}
@@ -1470,9 +1506,12 @@ class CombatTask:
             self.logger.info("识别到战斗退出界面: %s", exit_overlay)
             return "outer_interface"
 
-        hp_exit = self._check_hp_zero_exit(current_hp=current_hp)
-        if hp_exit:
-            return hp_exit
+        # 逆冕被顶替后只等结算页：全灭的瞬间 HUD 还在，按血量 0 退战会让管线在
+        # 战斗没结束时重启 CombatRunner。结算页替换 HUD 后由下面的丢失超时退出。
+        if not self._standing_replaced:
+            hp_exit = self._check_hp_zero_exit(current_hp=current_hp)
+            if hp_exit:
+                return hp_exit
 
         if self.combat_check.in_combat(self.context, self):
             self.combat_ui_visible = True
