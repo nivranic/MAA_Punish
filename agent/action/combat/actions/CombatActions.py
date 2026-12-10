@@ -112,8 +112,13 @@ class CombatActions:
         if combat is not None:
             combat.frame = None
 
-    def tap_primary_input(self, node_name, *, start_deadline=None, should_stop=None, same_frame_hp=None):
-        """专项单次点按；同一当前帧先做共享退战观察，不附加闪避。"""
+    def tap_primary_input(self, node_name, *, start_deadline=None, should_stop=None, same_frame_hp=None,
+                          yield_on_end=False):
+        """专项单次点按；同一当前帧先做共享退战观察，不附加闪避。
+
+        yield_on_end：战斗本身结束（结算页、HUD 消失）或站场的逆冕确认过之后血量读到 0 落在点按里时，
+        按 CombatHoldYielded 上抛，不停任务；与 hold_primary_input 的同名参数一致。
+        """
         combat = self._combat_task()
         scope = getattr(combat, "input_scope", None)
         if scope is None:
@@ -140,7 +145,10 @@ class CombatActions:
             else:
                 stopped = shared_observe(image, same_frame_hp=same_frame_hp)
             if stopped:
-                scope.request_stop(combat.out_of_combat_reason or "observation_stop")
+                reason = combat.out_of_combat_reason or "observation_stop"
+                if yield_on_end and combat.battle_over_for_hold(reason):
+                    raise CombatHoldYielded(reason)
+                scope.request_stop(reason)
                 raise CombatInputError("共享观察确认停止主输入")
             require_frame()
             return should_stop() if should_stop is not None else False

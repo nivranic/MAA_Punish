@@ -2,7 +2,7 @@
 
 背景见台账 §2.637／§2.638。2026-12-09 囚笼 A、C 区：脚本在一帧决策过期之后被准备预算判成卡住，
 放弃本场输入、站桩到结束；大招门槛的两条像素判据在实战帧上认不出「满／亮」，C 区厄债满了六拍没按。
-这里的行为：先普攻攒球、再一下一下按红／蓝球到厄债条满、按住大招到蓄力满；帧过期只顺延，没有任何计时器会放弃本场。
+这里的行为：先普攻攒球、再按住红／蓝球不放直到厄债条读满或停涨、按住大招到蓄力满；帧过期只顺延，没有任何计时器会放弃本场。
 合成帧按 12-09 设备录像量到的数值画，不是真帧（真实取证截图不进测试夹具）。
 """
 
@@ -11,7 +11,7 @@ import numpy as np
 
 from action.combat.input_control import CombatInputError
 from action.combat.roles import inverse_crown as module
-from test_inverse_crown_single import _downs, setup_role
+from test_inverse_crown_single import _debt_frame, _downs, _record_holds, _taps, setup_role
 from test_inverse_crown_stationary import YES, observations
 from test_inverse_crown_visual import appearance_frame
 from test_support.fakes import TimedFakeJob
@@ -68,7 +68,8 @@ def test_a_start_that_would_cross_its_deadline_is_never_posted(monkeypatch, boun
         monkeypatch.setattr(context, "get_node_data", slow)
 
     role.do_perform()
-    assert len(controller.touches) == touches and controller.posts.count("up") == (0 if ultimate else 1)
+    taps = module._SINGLE_OPENING_ATTACK_TAPS
+    assert len(controller.touches) == touches and controller.posts.count("up") == (0 if ultimate else taps)
     assert scope.owned_contact is None and not scope.release_pending
     assert role.phase == "prepare" and not scope.blocked and context.tasker.stop_requests == 0
     assert role._stationary_deadline > clock.now
@@ -76,10 +77,11 @@ def test_a_start_that_would_cross_its_deadline_is_never_posted(monkeypatch, boun
 
 
 @pytest.mark.parametrize("ultimate, stage, ticks", [
-    (True, "ultimate", 1), (False, "opening", 1), (False, "ball", 2), (False, "settle", 4),
+    (True, "ultimate", 1), (False, "opening", 1), (False, "ball", 2), (False, "settle", 3),
 ])
 def test_single_hold_dwell_starts_after_down_ack(monkeypatch, ultimate, stage, ticks):
-    """每次长按的时长从 Down 被确认起算：大招 5.5 s、开场普攻 3 s、第一下按球 1.5 s 多一点、补普攻 2 s。"""
+    """每次长按的时长从 Down 被确认起算：大招 5.5 s、按球 10 s（这里条读不出，按满）；
+    普攻是点按，每下从确认到松开只有释放本身的时间（2026-12-11）。"""
     role, combat, context, controller, clock = setup_role(monkeypatch)
     observations(monkeypatch, role, [dict(ultimate_ready=YES) if ultimate else {}] * ticks)
     resolve, down, up = context.get_node_data, controller.post_touch_down, controller.post_touch_up
@@ -107,49 +109,68 @@ def test_single_hold_dwell_starts_after_down_ack(monkeypatch, ultimate, stage, t
     monkeypatch.setattr(controller, "post_touch_up", record_up)
     for _ in range(ticks):
         role.do_perform()
-    # 补普攻那一档前面有一拍只观察（按完球松手后看条），不发 Down。
-    downs = {"ultimate": 1, "opening": 1, "ball": 2, "settle": 3}[stage]
+    # 补普攻排在按球松手后的下一拍：那一拍只重新观察，不发 Down。
+    opening, settle = module._SINGLE_OPENING_ATTACK_TAPS, module._SINGLE_SETTLE_ATTACK_TAPS
+    downs = {"ultimate": 1, "opening": opening, "ball": opening + 1, "settle": opening + 1 + settle}[stage]
     assert len(intervals) == downs and combat.input_scope.owned_contact is None
     dwell = intervals[-1][1] - intervals[-1][0]
     if stage == "ball":
-        # 条一直读不出满：从按下后的第一帧起按满这一档的时长再松手（节点解析慢不算在内）。
-        seconds = module._SINGLE_BALL_HOLDS[0]
+        # 条一直读不出：从按下后的第一帧起按满 10 s 再松手（节点解析慢不算在内）。
+        seconds = module._SINGLE_BALL_HOLD_SECONDS
         assert seconds <= dwell < seconds + 0.3
+    elif stage == "ultimate":
+        assert module._SINGLE_SKILL_HOLD_SECONDS <= dwell <= module._SINGLE_SKILL_HOLD_SECONDS + 0.03
     else:
-        seconds = {
-            "ultimate": module._SINGLE_SKILL_HOLD_SECONDS,
-            "opening": module._SINGLE_OPENING_ATTACK_SECONDS,
-            "settle": module._SINGLE_SETTLE_ATTACK_SECONDS,
-        }[stage]
-        assert seconds <= dwell <= seconds + 0.03
+        # 点按：Down 确认之后紧接着就松开，从确认到松开几乎不占时间。
+        assert all(-0.001 <= released - acked <= 0.03 for acked, released in intervals[-(opening if stage == "opening" else settle):])
     assert role.phase == ("ultimate_finish" if ultimate else "prepare")
 
 
-@pytest.mark.parametrize("step", [1, 2])
-def test_longer_ball_holds_dwell_their_own_length(monkeypatch, step):
-    """这一下按球没让厄债条涨，下一下按得更长：3 s 或 8 s，条读不出满就按满再松手。"""
+def _ball_hold_role(monkeypatch):
+    """Role whose next tick is the ball hold, with ``[down, up]`` clock times recorded for every contact."""
     role, combat, context, controller, clock = setup_role(monkeypatch)
+    role._single_stage = "ball"
+    return role, combat, context, controller, clock, _record_holds(monkeypatch, controller, clock)
+
+
+def _show_frames_from(monkeypatch, controller, clock, schedule):
+    """按时间换帧：到了 ``schedule`` 里某一时刻（秒，相对现在）之后，每次截图返回对应的那一帧。"""
+    original, start = controller.post_screencap, clock.now
+
+    def screencap():
+        due = [frame for at, frame in schedule if clock.now >= start + at]
+        if due:
+            controller.image = due[-1]
+        return original()
+
+    monkeypatch.setattr(controller, "post_screencap", screencap)
+
+
+def test_ball_hold_is_released_when_the_debt_bar_stops_growing(monkeypatch):
+    """按下之后条一直是半格、3.5 s 没再涨：到停涨时限就松手，不等满 10 s；接着补普攻。"""
+    role, combat, _, controller, _, intervals = _ball_hold_role(monkeypatch)
     observations(monkeypatch, role, [{}])
-    role._single_stage, role._single_ball_step = "ball", step
-    down, up = controller.post_touch_down, controller.post_touch_up
-    intervals = []
+    controller.image = _debt_frame(106)
 
-    def record_down(*args, **kwargs):
-        down(*args, **kwargs)
-        intervals.append([clock.now])
-        return TimedFakeJob(clock, finish_at=clock.now)
-
-    def record_up(*args, **kwargs):
-        intervals[-1].append(clock.now)
-        return up(*args, **kwargs)
-
-    monkeypatch.setattr(controller, "post_touch_down", record_down)
-    monkeypatch.setattr(controller, "post_touch_up", record_up)
     role.do_perform()
-    seconds = module._SINGLE_BALL_HOLDS[step]
+
+    seconds = module._SINGLE_BALL_STALL_SECONDS
     assert seconds <= intervals[-1][1] - intervals[-1][0] < seconds + 0.3
-    assert role._single_stage == "ball_wait" and role._single_ball_step == step
+    assert role._single_stage == "settle"
     assert combat.input_scope.owned_contact is None and _downs(controller) == [("down", 975, 510)]
+
+
+def test_growth_before_the_stall_limit_keeps_the_ball_held(monkeypatch):
+    """按住 3 s 时涨了一格（差 0.5 s 就到停涨时限），停涨计时从这次上涨重新算；之后读满才松手。"""
+    role, combat, _, controller, clock, intervals = _ball_hold_role(monkeypatch)
+    observations(monkeypatch, role, [{}])
+    controller.image = _debt_frame(0)
+    _show_frames_from(monkeypatch, controller, clock, [(3.0, _debt_frame(106)), (5.0, _debt_frame(213))])
+
+    role.do_perform()
+
+    assert 5.0 <= intervals[-1][1] - intervals[-1][0] < 5.3
+    assert role._single_stage == "ult_wait" and combat.input_scope.owned_contact is None
 
 
 def test_slow_node_resolution_never_posts_a_stale_ball_hold(monkeypatch):
@@ -167,34 +188,47 @@ def test_slow_node_resolution_never_posts_a_stale_ball_hold(monkeypatch):
         return resolve(name, *args, **kwargs)
 
     monkeypatch.setattr(context, "get_node_data", slow)
+    opening = _taps(module._SINGLE_OPENING_ATTACK_TAPS)
     role.do_perform()  # opening attack resolves only its own node
     role.do_perform()
     assert delays == ["长按1号球"]
-    assert _downs(controller) == [("down", 1105, 500)] and controller.posts.count("up") == 1
+    assert _downs(controller) == opening and controller.posts.count("up") == len(opening)
     assert scope.owned_contact is None and not scope.release_pending
     assert role.phase == "prepare" and not scope.blocked and context.tasker.stop_requests == 0
 
     role.do_perform()
-    assert _downs(controller) == [("down", 1105, 500), ("down", 975, 510)]
-    assert controller.posts[-1] == "up" and controller.posts.count("up") == 2
+    assert _downs(controller) == opening + [("down", 975, 510)]
+    assert controller.posts[-1] == "up" and controller.posts.count("up") == len(opening) + 1
     assert scope.owned_contact is None and not scope.release_pending
 
 
-@pytest.mark.parametrize("stage, expected", [
-    ("opening", [("down", 1105, 500)]),
-    ("ball", [("down", 1105, 500), ("down", 975, 510)]),
-])
-def test_external_stop_inside_a_stage_hold_releases_it_and_starts_nothing_else(monkeypatch, stage, expected):
+@pytest.mark.parametrize("stage", ["opening", "ball"])
+def test_external_stop_inside_a_stage_hold_releases_it_and_starts_nothing_else(monkeypatch, stage):
+    """任务在开场普攻的点按之间、或在按球的长按里被叫停：已经点出去的都松开，后面不再发输入，作用域封掉。"""
     role, combat, context, controller, clock = setup_role(monkeypatch)
     observations(monkeypatch, role, [{}])
     if stage == "ball":
         role.do_perform()  # opening attack completes first
-    stop_at = clock.now + 0.1
-    clock.on_sleep = lambda now: setattr(context.tasker, "stopping", now >= stop_at)
+        stop_at = clock.now + 0.1
+        clock.on_sleep = lambda now: setattr(context.tasker, "stopping", now >= stop_at)
+        expected = _taps(module._SINGLE_OPENING_ATTACK_TAPS) + [("down", 975, 510)]
+    else:
+        # The shared observation before the second tap is where the task's stop request is seen.
+        observe, seen = combat.observe_hold_state, []
+
+        def stop_before_second_tap(image, **kwargs):
+            seen.append(clock.now)
+            if len(seen) == 2:
+                context.tasker.stopping = True
+            return observe(image, **kwargs)
+
+        monkeypatch.setattr(combat, "observe_hold_state", stop_before_second_tap)
+        expected = _taps(1)
     with pytest.raises(CombatInputError):
         role.do_perform()
     assert _downs(controller) == expected
-    assert controller.posts[-1] == "up" and controller.posts.count("up") == len(expected)
+    # Every posted contact was released; the one after the stop request never went out.
+    assert controller.posts.count("up") == len(expected)
     assert combat.input_scope.owned_contact is None and not combat.input_scope.release_pending
     assert role.phase == "recover" and not context.actions
 
@@ -212,34 +246,43 @@ def test_external_stop_inside_the_ultimate_hold_releases_it(monkeypatch, stop_at
     assert role.phase == "recover" and not context.actions
 
 
-def test_a_failed_stage_hold_blocks_the_next_cycle(monkeypatch):
+@pytest.mark.parametrize("stage, failed", [("opening", "攻击"), ("ball", "长按1号球")])
+def test_a_failed_stage_input_blocks_the_next_cycle(monkeypatch, stage, failed):
+    """开场普攻的点按或按球的长按在输入层失败：作用域封掉，下一拍什么都发不出去。"""
     role, combat, context, controller, _ = setup_role(monkeypatch)
     observations(monkeypatch, role, [{}])
-    holds = []
+    calls = []
+
+    def tap(node, *_args, **_kwargs):
+        calls.append(node)
+        raise CombatInputError("tap failed")
 
     def hold(node, seconds, **_timing):
-        holds.append(node)
+        calls.append(node)
         raise CombatInputError("hold failed")
 
+    monkeypatch.setattr(role.action, "tap_primary_input", tap)
     monkeypatch.setattr(role, "_single_hold", hold)
-    with pytest.raises(CombatInputError, match="hold failed"):
+    role._single_stage = stage
+    with pytest.raises(CombatInputError, match="failed"):
         role.do_perform()
-    assert holds == ["攻击"]
+    assert calls == [failed]
     assert role.phase == "recover" and combat.input_scope.blocked
     with pytest.raises(CombatInputError):
         role.do_perform()
-    assert not controller.touches and not context.actions
+    assert calls == [failed] and not controller.touches and not context.actions
 
 
 def test_every_completed_stage_restarts_the_prepare_budget(monkeypatch):
-    """每完成一个阶段（包括按完球松手后只观察的那一拍）都重新进准备阶段（新的 30 s 预算），打满一整轮也不会把预算耗完。"""
+    """每完成一个阶段都重新进准备阶段（新的 30 s 预算），打满一整轮也不会把预算耗完。"""
     role, _, _, controller, clock = setup_role(monkeypatch)
     observations(monkeypatch, role, [{}] * 5)
-    for _ in range(4):  # 普攻 3 s → 按球 1.5 s → 空一拍 → 补普攻 2 s
+    for _ in range(4):  # 点普攻 → 按球 → 补普攻 → 按球
         role.do_perform()
         assert role._stationary_deadline == pytest.approx(clock.now + module._SINGLE_PREPARE_TIMEOUT)
         assert not role.combat.input_scope.blocked
-    assert len(_downs(controller)) == 3
+    taps = module._SINGLE_OPENING_ATTACK_TAPS + module._SINGLE_SETTLE_ATTACK_TAPS
+    assert len(_downs(controller)) == taps + 2
 
 
 def test_unconfirmed_ultimate_consumption_has_a_finite_exit(monkeypatch):
@@ -281,7 +324,7 @@ def test_ultimate_finish_bar_still_full_resumes_at_the_bound(monkeypatch):
     assert not combat.input_scope.blocked and context.tasker.stop_requests == 0
 
     role.do_perform()
-    assert _downs(controller) == [("down", 1000, 650), ("down", 1105, 500)]
+    assert _downs(controller) == [("down", 1000, 650)] + _taps(module._SINGLE_OPENING_ATTACK_TAPS)
 
 
 def test_ultimate_wait_with_hidden_hp_outlives_the_deadline_and_still_ends(monkeypatch):

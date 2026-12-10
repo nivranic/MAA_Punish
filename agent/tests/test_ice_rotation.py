@@ -96,6 +96,62 @@ def test_opener_lets_the_starter_act_while_the_switch_is_not_possible(monkeypatc
     assert not combat._rotation_opener_done
 
 
+def test_opener_only_targets_inverse_crown(monkeypatch):
+    """逆冕的 QTE 没亮时只让骇影亮着也不切：2026-12-11 囚笼 c18 B 区开场切到了骇影，逆冕 73 秒才上场。
+
+    这一拍不去调 request_role_switch（选不到目标的那条路会重置首发的阶段、进重试 CD），逆冕的 QTE 亮了才切。
+    """
+    visible = {"colors": ["Y"]}
+    combat = _combat(monkeypatch, qte=())
+    monkeypatch.setattr(combat.combat_check, "detect_qte_colors", lambda *_: list(visible["colors"]))
+    acts = _act_only(combat)
+    switched = Mock(return_value=True)
+    monkeypatch.setattr(combat, "switch_to_color", switched)
+    starter = combat.roles["R"]
+
+    combat.perform()
+    combat.perform()
+
+    assert switched.call_count == 0 and acts == ["R", "R"]
+    assert not combat._rotation_opener_done and combat.switch_retry_cooldown_remaining() == 0
+    assert starter.phase == "idle"  # the starter's stage was not reset by a refused request
+
+    visible["colors"] = ["B", "Y"]
+    combat.perform()
+
+    assert switched.call_count == 1 and switched.call_args.args[0] == "B"
+    assert acts == ["R", "R"] and combat._rotation_opener_done
+
+
+def test_only_cls_restricts_the_switch_choice_to_that_member(monkeypatch):
+    combat = _combat(monkeypatch)  # 逆冕（B）和骇影（Y）的 QTE 都亮着
+    roles = combat.roles
+
+    assert combat.choose_switch_color(roles["R"]) == "B"  # the opener is not done: 逆冕 first
+    assert combat.choose_switch_color(roles["R"], only_cls="Spectre") == "Y"
+    assert combat.choose_switch_color(roles["R"], only_cls="InverseCrown") == "B"
+    monkeypatch.setattr(combat.combat_check, "detect_qte_colors", lambda *_: ["Y"])
+    assert combat.choose_switch_color(roles["R"], only_cls="InverseCrown") is None
+    assert combat.choose_switch_color(roles["R"], only_cls="Effulgence") is None
+
+
+def test_opener_tries_again_after_a_slow_tick_inside_the_window(monkeypatch):
+    """c18 C 区：第一次失败后万事的一拍打了 9.6 秒，下一拍落在 11 秒处；窗口 20 秒，这一拍还要再试。"""
+    clock = FakeClock(now=100.0)
+    monkeypatch.setattr(session_module.time, "monotonic", clock.monotonic)
+    combat = _combat(monkeypatch)
+    acts = _act_only(combat)
+    switched = Mock(side_effect=[False, True])
+    monkeypatch.setattr(combat, "switch_to_color", switched)
+
+    combat.perform()  # the first try fails
+    clock.now += 11.0
+    combat.perform()
+
+    assert switched.call_count == 2 and switched.call_args.args[0] == "B"
+    assert acts == ["R"] and combat._rotation_opener_done
+
+
 def test_opener_gives_up_after_its_window(monkeypatch):
     combat = _combat(monkeypatch)
     acts = _act_only(combat)

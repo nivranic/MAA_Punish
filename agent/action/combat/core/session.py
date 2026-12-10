@@ -185,9 +185,13 @@ class CombatTask:
                 self.input_scope.give_up_battle = True
         self.field_identity = "unknown"
         self._ordinary_identity_unknown_since: float | None = None
-        # 站场的逆冕本场确认过、之后被别人顶替：剩下的战斗只观察，不再输入。
+        # 站场的逆冕本场确认过、之后被别人顶替。阵亡那种剩下的战斗只观察；被还活着的队友换下去的那种，
+        # 隔一会儿点一下她自己的头像，把她换回来。
         self._standing_confirmed = False
         self._standing_replaced = False
+        self._standing_replaced_by: str | None = None  # 顶上场的那位的 cls_name；None 表示不往回换
+        self._standing_recovery_taps = 0
+        self._standing_recovery_next_at = 0.0
         # 角色脚本某一步失败后放弃本场输入：只观察到战斗结束，整条任务不停。
         self._gave_up_reason: str | None = None
         self._gave_up_at: float | None = None
@@ -452,11 +456,18 @@ class CombatTask:
         self._mark_standing_replaced("血量读数为 0")
         return True
 
-    def _mark_standing_replaced(self, evidence: str) -> None:
-        if not self._standing_replaced:
-            self._standing_replaced = True
-            self.field_identity = "replaced"
+    def _mark_standing_replaced(self, evidence: str, *, replaced_by: str | None = None) -> None:
+        if self._standing_replaced:
+            return
+        self._standing_replaced = True
+        self.field_identity = "replaced"
+        self._standing_replaced_by = replaced_by
+        self._standing_recovery_taps = 0
+        self._standing_recovery_next_at = 0.0
+        if replaced_by is None:
             self.logger.warning("逆冕已不在场上（%s），本场不再输入，等战斗结束", evidence)
+        else:
+            self.logger.warning("逆冕被队友顶下了场（%s），点她的头像换回来", evidence)
 
     GIVE_UP_OBSERVE_SECONDS = 300.0
 
@@ -506,12 +517,13 @@ class CombatTask:
         )
 
     def _standing_role_replaced(self, display_name: str, detected_cls: str) -> bool:
-        """单体场景里站场的逆冕本场确认过，现在场上是别人：本场改为只观察。
+        """单体场景里站场的逆冕本场确认过，现在场上是别人。
 
-        阵亡后游戏把操作权交给还活着的队友，之后每拍的身份校验都会拒绝（2026-12-09
-        囚笼 A 区地狱：阵亡 5 秒后以 field_identity_unknown 拒绝，整条任务在战斗还没
-        结束时就被停掉）。这个场景对队友没有打法，所以不再输入，等结算页出现后正常
-        返回，管线照常走后续关卡。本场从没确认过逆冕的属于进战问题，仍由调用方拒绝。
+        阵亡后游戏把操作权交给还活着的队友（2026-12-09 囚笼 A 区地狱：阵亡 5 秒后以
+        field_identity_unknown 拒绝，整条任务在战斗还没结束时就被停掉）：本场改为只观察，
+        等结算页出现后正常返回，管线照常走后续关卡。血量没读到 0 就被换了下去的，是活着的逆冕
+        被顶下场（2026-12-10 一次误点把万事换了进场），改去点她自己的头像换回来。
+        本场从没确认过逆冕的属于进战问题，仍由调用方拒绝。
         """
         if (
             detected_cls == "InverseCrown"
@@ -521,7 +533,61 @@ class CombatTask:
             or not self._standing_confirmed
         ):
             return False
-        self._mark_standing_replaced(f"识别为 {display_name} / {detected_cls}")
+        self._mark_standing_replaced(
+            f"识别为 {display_name} / {detected_cls}",
+            replaced_by=None if self._hp_zero_since is not None else detected_cls,
+        )
+        return True
+
+    # 被队友顶下场之后，隔这么久点一下逆冕自己的头像，最多点这么多次（她退场后约 15 s 才能再上）。
+    STANDING_RECOVERY_TAP_INTERVAL = 2.0
+    STANDING_RECOVERY_MAX_TAPS = 16
+
+    def _recover_replaced_standing(self, role: BaseRole) -> bool:
+        """逆冕被队友顶下场之后，每拍先看她回没回到场上，没回来就隔一会儿点一下她自己的头像。
+
+        2026-12-10 囚笼 A 区：一次误点把万事换了进场，脚本停手，逆冕在场外空等 57 s，直到万事倒下
+        才拿回操作权。回到场上（点回来的，或者顶她的人倒下后操作权自己交回）就从开场普攻接着打；
+        点满次数还不回来，剩下的战斗照旧只观察。阵亡那种（``_standing_replaced_by`` 为空）不在这里探。
+        """
+        if self._standing_replaced_by is None:
+            return True
+        image = self.frame
+        if image is None:
+            return True
+        if is_cls_on_field(self.context, image, role.cls_name):
+            self.logger.info("逆冕回到场上，从开场普攻接着打（点了 %d 下）", self._standing_recovery_taps)
+            self._standing_replaced = False
+            self.field_identity = "confirmed"
+            role.on_standing_recovered()
+            return True
+        if self._standing_recovery_taps >= self.STANDING_RECOVERY_MAX_TAPS:
+            self._standing_replaced_by = None
+            self.logger.warning(
+                "逆冕换不回来（点了 %d 下），本场不再输入，等战斗结束", self._standing_recovery_taps,
+            )
+            return True
+        now = time.monotonic()
+        scope = self.input_scope
+        if (
+            now < self._standing_recovery_next_at or self._hp_zero_since is not None
+            or scope is None or scope.blocked or scope.closed or scope._stop_requested
+            or not scope.contact_idle() or self.context.tasker.stopping
+        ):
+            return True
+        # 每一下之前重新认在场的是谁：头像栈的位置由在场的那位决定，点偏了换上来另一个人时，下一下要跟着换位置。
+        _, detected_cls = detect_current_role(
+            self.context, image,
+            prefer_cls=self._prefer_cls_for_field_refresh(role.cls_name),
+            skip_cls=(role.cls_name,),
+            on_tick=None,
+        )
+        if detected_cls == "未知":
+            return True
+        self._standing_replaced_by = detected_cls
+        self._standing_recovery_next_at = now + self.STANDING_RECOVERY_TAP_INTERVAL
+        if role.switch_back(detected_cls):
+            self._standing_recovery_taps += 1
         return True
 
     def _defer_ordinary_identity_unknown(self, role: BaseRole) -> bool:
@@ -603,7 +669,9 @@ class CombatTask:
     # 冰队轮切顺序（类名）：逆冕 → 骇影 → 万事 → 逆冕。用户 11-09 录屏战区段一圈约 44 s。
     ICE_ROTATION = ("InverseCrown", "Spectre", "GeneralFight")
     # 开场换逆冕只在这个时间窗内尝试（切人失败会把当前角色的阶段重置成 idle，不能一直试）。
-    ROTATION_OPENER_WINDOW = 10.0
+    # 2026-12-11 囚笼 c18 C 区：第一次尝试 0.6 秒就失败，万事的一拍打了 9.6 秒，下一拍正好到 10 秒窗口的边，
+    # 开场随即作废。窗口放到 20 秒，给慢一拍留出再试一次的余量。
+    ROTATION_OPENER_WINDOW = 20.0
 
     def _team_cls_names(self) -> list[str]:
         return [role.cls_name for role in self.roles.values() if role is not None]
@@ -627,6 +695,10 @@ class CombatTask:
         只在开局 ``ROTATION_OPENER_WINDOW`` 秒内尝试，这一次定向换人不等
         ``FIELD_MIN_STAY``（上场防抖是给往复切换用的）；切不了（重试 CD）时
         当前角色照常出招，下一拍再试。时间窗过了就按各自脚本打。
+
+        只认逆冕。2026-12-11 囚笼 c18 B 区：逆冕的 QTE 那一帧不在可见集里，通用选择器回落到
+        骇影，开场随即记为完成——骇影站了 25 秒、万事 27 秒，逆冕 73 秒才上场。现在逆冕的 QTE
+        不亮就什么都不发，当前角色照常出招，下一拍再看。
         """
         if self._rotation_opener_done:
             return False
@@ -648,7 +720,10 @@ class CombatTask:
         # 切不了就不去调 request_role_switch：那条路会把当前角色的阶段重置成 idle。
         if not self.can_switch(opening=True):
             return False
-        if self.request_role_switch(role, opening=True):
+        # 同理，逆冕的 QTE 这一帧不亮也不去调：选不到目标的那条路同样会重置阶段、进重试 CD。
+        if self.choose_switch_color(role, only_cls="InverseCrown") is None:
+            return False
+        if self.request_role_switch(role, opening=True, only_cls="InverseCrown"):
             self._rotation_opener_done = True
             return True
         return False
@@ -1010,7 +1085,7 @@ class CombatTask:
             self.current_role_name = display_name
             return False
         if protected and self._standing_replaced:
-            return True
+            return self._recover_replaced_standing(role)
         if protected:
             require_inverse_crown_identity(role)
             # A missing frame or hidden HUD does not positively identify the
@@ -1279,8 +1354,10 @@ class CombatTask:
             return None
         return self.roles.get(self.team.current.upper())
 
-    def choose_switch_color(self, requester: BaseRole) -> str | None:
-        """选切人目标色位；仅考虑当前可见 QTE 的 roster 色位。"""
+    def choose_switch_color(
+        self, requester: BaseRole, *, only_cls: str | None = None,
+    ) -> str | None:
+        """选切人目标色位；仅考虑当前可见 QTE 的 roster 色位。``only_cls`` 给定时只在这个类名的成员里选。"""
         if self.is_switch_disabled() or self.team is None or self.team.is_solo():
             return None
         from_cls = resolve_cls_label(requester.cls_name)
@@ -1319,6 +1396,8 @@ class CombatTask:
             role = self.roles.get(color)
             if role is None:
                 continue
+            if only_cls is not None and role.cls_name != only_cls:
+                continue
             priority = role.get_switch_priority(requester)
             if priority != SwitchPriority.NO:
                 allowed.append((color, priority, role))
@@ -1346,10 +1425,12 @@ class CombatTask:
 
         return allowed[self.loop_count % len(allowed)][0]
 
-    def request_role_switch(self, requester: BaseRole, *, opening: bool = False) -> bool:
+    def request_role_switch(
+        self, requester: BaseRole, *, opening: bool = False, only_cls: str | None = None,
+    ) -> bool:
         """切人统一入口：由 BaseRole.perform(switch) 或 switch_next() 调用。
 
-        ``opening``：开场的定向换人（逆冕先上）不等站场时长。
+        ``opening``：开场的定向换人（逆冕先上）不等站场时长。``only_cls``：只切这个类名的成员。
         """
         from_name = resolve_cls_label(requester.cls_name)
         if self.is_switch_disabled():
@@ -1376,7 +1457,7 @@ class CombatTask:
             requester.on_switch_failed()
             return False
 
-        target_color = self.choose_switch_color(requester)
+        target_color = self.choose_switch_color(requester, only_cls=only_cls)
         if not target_color:
             self.logger.info(
                 "切人跳过 [%s @%s]: 无可用 QTE 目标",
@@ -1677,6 +1758,9 @@ class CombatTask:
         self._ordinary_identity_unknown_since = None
         self._standing_confirmed = False
         self._standing_replaced = False
+        self._standing_replaced_by = None
+        self._standing_recovery_taps = 0
+        self._standing_recovery_next_at = 0.0
         self._gave_up_reason = None
         self._gave_up_at = None
         self._hold_yielded = False

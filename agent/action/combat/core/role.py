@@ -127,6 +127,13 @@ class BaseRole:
         """切人失败后的回落 phase。"""
         self.phase = "idle"
 
+    def on_standing_recovered(self) -> None:
+        """站场的角色被队友顶下场后又回到场上：角色侧重新起手（默认不用）。"""
+
+    def switch_back(self, on_field_cls: str) -> bool:
+        """被队友顶下场之后把自己换回来；点出去了返回 True（默认不做）。"""
+        return False
+
     def get_switch_priority(
         self, requester: BaseRole, has_intro: bool = False
     ) -> SwitchPriority:

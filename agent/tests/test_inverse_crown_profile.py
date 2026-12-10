@@ -451,6 +451,7 @@ def test_team_template_field_validates_and_from_node_data_roundtrips():
 
 
 # ---- 2026-12-09 囚笼 A 区地狱：逆冕阵亡后游戏自动换人，识别到队友不该拒绝 ----
+# 被活着的队友顶下场的那种（血量没读到 0）要点头像换回来，用例在 test_inverse_crown_single_qte.py。
 
 
 def _standing_combat(monkeypatch, *, scene="single"):
@@ -467,7 +468,8 @@ def _standing_combat(monkeypatch, *, scene="single"):
     return combat
 
 
-def test_standing_role_replaced_by_a_teammate_watches_the_rest_without_input(monkeypatch):
+def test_dead_standing_role_replaced_by_a_teammate_watches_the_rest_without_input(monkeypatch):
+    """阵亡：血量先读到 0，4.6 s 后游戏才把操作权交出去。这种逆冕回不来，不再点她的头像。"""
     combat = _standing_combat(monkeypatch)
     role = combat.roles["B"]
     warnings = []
@@ -477,9 +479,11 @@ def test_standing_role_replaced_by_a_teammate_watches_the_rest_without_input(mon
         "action.combat.core.session.detect_current_role",
         lambda *args, **kwargs: ("万事·明晰梦", "GeneralFight"),
     )
+    combat._hp_zero_since = 50.0
 
     assert combat.refresh_field_role(role) is True
     assert combat._standing_replaced and combat.field_identity == "replaced"
+    assert combat._standing_replaced_by is None
     assert warnings == ["逆冕已不在场上（识别为 万事·明晰梦 / GeneralFight），本场不再输入，等战斗结束"]
     assert combat.team.current == "B" and combat.team.B == "InverseCrown"
     assert combat.context.actions == [] and combat.context.tasker.controller.clicks == []
