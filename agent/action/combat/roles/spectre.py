@@ -26,6 +26,8 @@
       ├──球≥9──► p1_clear ──► p1_ult ──► idle
       └──兜底──► p1_farm ──► idle
 
+    一阶段（idle / p1_farm / p1_clear / p1_ult）在冰队里在场超过 _P1_MAX_STAY_SECONDS ──► switch
+
 二阶段按 UI 红/黄/蓝球识别驱动（Spectre.jsonc）::
 
     红球命中: 消2号×4 → 回到 p2_scan
@@ -37,6 +39,8 @@
 """
 
 from __future__ import annotations
+
+import time
 
 from action.combat.core.role import BaseRole
 
@@ -54,6 +58,13 @@ _P2_YELLOW_ATTACK_COUNT = 3
 _P2_YELLOW_ATTACK_INTERVAL_MS = 50
 _P2_BLUE_LONG_PRESS_MS = 700
 _P2_ULT_WAIT_MAX = 100
+# 一阶段最多在场上待多少秒。原先一阶段从不主动切人，二阶段识别要是一直不中就会站到战斗结束，
+# 冰队轮切（逆冕 → 骇影 → 万事）走不下去。用户 11-09 录屏里骇影一轮在场上 18 秒左右。
+# 只对冰队三人生效，别的队伍沿用原行为。按秒不按拍：设备上一拍「消球＋五连普攻」要 4 秒多
+# （2026-12-09 战区 7 拍 27 秒）。
+_P1_MAX_STAY_SECONDS = 20.0
+# 到时想切却切不了（QTE 没亮）时隔几秒再试，中间照常打。
+_P1_SWITCH_RETRY_SECONDS = 3.0
 
 
 class Spectre(BaseRole):
@@ -65,6 +76,7 @@ class Spectre(BaseRole):
         self._p2_blue_step = 0
         self._p2_ult_fired = False
         self._p2_ult_wait_ticks = 0
+        self._p1_switch_at = 0.0
 
     def reset_state(self) -> None:
         super().reset_state()
@@ -72,9 +84,34 @@ class Spectre(BaseRole):
         self._p2_blue_step = 0
         self._p2_ult_fired = False
         self._p2_ult_wait_ticks = 0
+        self._p1_switch_at = 0.0
+
+    def _p1_stay_expired(self) -> bool:
+        """一阶段在场超过上限就该让位；切不成隔几秒再试，中间照常打。只在冰队里生效。"""
+        team = self.combat.team
+        since = self.combat.current_field_since
+        if (
+            team is None or team.is_solo() or since <= 0
+            or not self.combat._ice_rotation_team()
+        ):
+            return False
+        now = time.monotonic()
+        if now - since < _P1_MAX_STAY_SECONDS:
+            return False
+        if self._p1_switch_at and now - self._p1_switch_at < _P1_SWITCH_RETRY_SECONDS:
+            return False
+        self._p1_switch_at = now
+        return True
 
     def do_perform(self) -> None:
         if self.combat.context.tasker.stopping:
+            return
+        if self.phase in {"idle", "p1_farm", "p1_clear", "p1_ult"} and self._p1_stay_expired():
+            self.action.logger.info(
+                "骇影: 一阶段在场 %.0f 秒仍未进二阶段，先切人",
+                time.monotonic() - self.combat.current_field_since,
+            )
+            self.phase = "switch"
             return
 
         if self.phase == "idle":

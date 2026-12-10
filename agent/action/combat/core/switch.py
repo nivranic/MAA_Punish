@@ -194,17 +194,20 @@ def attempt_switch_to_color(
     poll_interval: float = _DEFAULT_VERIFY_POLL,
     should_stop: Callable[[], bool] | None = None,
     combat: CombatTask | None = None,
+    confirmed: bool = False,
 ) -> bool:
     """
     切人：首次截屏须识别到目标 QTE，之后盲发「攻击 + 换人」直到成功或超时。
 
     循环内沿用首次识别的触点。普通三人通用队可用切前、切后的完整场外色位确认换人。
+    ``confirmed``：目标色位进战时发布过实名（预设编队），到位按严格判定——它的
+    GeneralFight 是确定的通用角色，不能让场上原来的专属角色替它「补全身份」。
     """
     target = color.upper()
     # R03 publishes confirmed strategies. A dedicated attacker still on field
     # cannot satisfy a GeneralFight support target before the QTE is clicked.
     arrival_kwargs = {"strict": True} if (
-        combat is not None and combat.roguelike3_identity_required
+        confirmed or (combat is not None and combat.roguelike3_identity_required)
     ) else {}
 
     def blocked() -> bool:

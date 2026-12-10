@@ -20,12 +20,14 @@
 
 """逆冕战斗程序。
 
-普通大招先等待 ready，再单次长按并观察 empty；确认后才进入 finish，
-观察预算耗尽则拒绝本轮。固定长按时长不证明游戏内蓄力已满。
+普通轮切路径沿用原状态机（普攻积球 → 特殊球长按 → 蓄力横扫 → 大招 → 切人），
+大招改成长按 ``_ULT_HOLD_MS``（万劫），等到资源条读空再收尾。
 
-输出循环（2026-11-10 依用户手录 60Hz 视频实证升级；阈值与时长为临时
-先验，待真机验收）：普攻积球 → 红环 ≈12/16 → 长按第1槽特殊球 →
-长按普攻蓄力横扫 → 大招分派（cage=长按大招 / 其余=红环即点循环）。
+单体站场路径（囚笼，2026-12-10 照用户 11-09 录屏改）：上场先普攻攒球，再一下一下按红／蓝球——
+每下之后看厄债条，涨了就接着按，没涨就补一段普攻并把下一按加长；条满、大招键亮就按住大招，
+演出完从头再来。这条路径没有「预算耗尽即放弃本场」的分支。
+
+厄债条与大招键的像素判据按 2026-12-09 囚笼实战帧标定；各处时长是输入预算，不证明游戏内状态。
 """
 
 from __future__ import annotations
@@ -58,14 +60,13 @@ _SKILL_CHARGE_TIMEOUT = 10.0
 _SKILL_CAST_MAX = 20
 _FARM_MAX_TICKS = 20
 _SPECIAL_BALL_MIN = 7
-# 红环就绪阈值：手录视频实证特殊球 ≈12/16 时蓝圈亮红环（非 16 满）。
-# SSS 起斩切球由 8 增至 12（方案 3.2 阶级表）；未识别阶级不继承账号上限。
+# 信号球攒到这个数就去按特殊球打连段。数值沿用原先的「红环阈值」（SS 8、SSS 12，方案 3.2 阶级表；未识别阶级不继承账号上限），
+# 但含义更正：特殊球外圈那道红色刻度环是深渊相倒计时，不是大招就绪信号（2026-12-10，台账 §2.637）。
 _RED_RING_READY_BASE = 8
 _RED_RING_READY_SSS = 12
 # 以下时长为临时先验，未经真机标定；只作输入预算，不证明游戏内状态。
 _BURST_HOLD_MS = 3000
 _CHARGED_SLASH_MS = 4000
-_TAP_CAST_MAX = 6
 _SINGLE_PREPARE_TIMEOUT = 30.0
 # 2026-12-07 囚笼 A 区地狱首战：技能 2 s 松手后 15 s 内 HUD 没回来，预算耗尽抛 CombatInputError，
 # 失效保护顺手停掉了整条任务链。本阶段只观察、不发输入，预算放到 45 s；演出实际时长等连续录像标定。
@@ -74,7 +75,61 @@ _SINGLE_FINISH_TIMEOUT = 45.0
 # 变成空槽，但「空」要 639 个像素全部落在训练场标定的窄色带里，实战背景下一直是 unknown，站桩 32 s
 # 后才碰上一帧命中，松手后 15 s 阵亡。松手满此时长、HUD 可读且资源条不再是满的，就回到准备阶段。
 _SINGLE_FINISH_RESUME_SECONDS = 6.0
-_SINGLE_SKILL_HOLD_SECONDS = 2.0
+# 2026-12-10 按用户 11-09 录屏与攻略原文改（台账 §2.637）：大招要 360 厄债，大招键亮后按住到蓄力条满是万劫。
+# 录屏两场分别按了约 3 s 和约 4.5 s，这里留余量；按满前松手是断念。
+_SINGLE_SKILL_HOLD_SECONDS = 5.5
+# 上场先点普攻约 3 s 攒球（录屏连击 3→11）。A 区实战：刚上场就按球键 3 s，厄债不动，先长按普攻之后才开始涨。
+_SINGLE_OPENING_ATTACK_SECONDS = 3.0
+# 按红／蓝球（一键连）攒厄债。录屏是一下一下按：每下按住 0.8–1.0 s、松手约 0.8 s，四下攒满。
+# 「一直按住会不会自己连」没有证据，所以先按短的：这一下按完厄债条没涨，就补一段普攻、下一次按得更长；
+# 最长一档就是 12-10 上午之前的长按。按住期间条读到满就松手，至少按 1.5 s 再看条。
+_SINGLE_BALL_MIN_SECONDS = 1.5
+_SINGLE_BALL_HOLDS = (1.5, 3.0, 8.0)
+# 松手前后厄债条点亮占比至少差这么多（约 30 厄债，一格 90 的三分之一）才算这一下按出了东西。
+_SINGLE_DEBT_GAIN = 0.08
+# 按完球条还没满时补一段普攻再按（踏破最后一段得 90 厄债）。
+_SINGLE_SETTLE_ATTACK_SECONDS = 2.0
+# 普通轮切路径的大招长按（万劫）。
+_ULT_HOLD_MS = 5500
+# 厄债条「满」：红填充加白色高光占到 95% 以上（2026-12-09 囚笼 A 区录像，满条期间 0.95–1.00，没满时不超过 0.50）。
+_DEBT_FULL_RATIO = 0.95
+
+
+def _debt_bar_lit(image) -> tuple[float, float] | None:
+    """厄债条里「点亮」与「红色填充」各自的占比；不是 720p 布局时返回 None。
+
+    点亮＝红色填充或白色高光。实战里满条的左段会变成白色高光（2026-12-09 囚笼 C 区），
+    所以白色也算点亮；但红色必须过半，整屏白闪才不会被读成满。
+    """
+    if (
+        not isinstance(image, np.ndarray) or image.dtype != np.uint8
+        or image.shape != (720, 1280, 3)
+    ):
+        return None
+    bar = image[62:65, 76:289].astype(np.int16)
+    blue, green, red = (bar[..., channel] for channel in range(3))
+    warm = (red >= 120) & (red - blue >= 50) & (red - green >= 20)
+    white = (blue >= 190) & (green >= 190) & (red >= 190)
+    return float(np.mean(warm | white)), float(np.mean(warm))
+
+
+def debt_fill_ratio(image) -> float | None:
+    """厄债条点亮的占比；不是 720p 布局或坐标越界时返回 None。
+
+    万事等人的蓝色必杀能量条不计入，所以逆冕刚上场、条还显示成蓝色时读数是 0。
+    只描述外观，不换算厄债点数。
+    """
+    lit = _debt_bar_lit(image)
+    return None if lit is None else lit[0]
+
+
+def debt_is_full(image) -> bool:
+    """厄债条读满：点亮 95% 以上且红色填充过半。
+
+    2026-12-09 囚笼 A 区录像：满条期间点亮占比 0.95–1.00，没满时不超过 0.50。
+    """
+    lit = _debt_bar_lit(image)
+    return lit is not None and lit[0] >= _DEBT_FULL_RATIO and lit[1] >= 0.5
 
 # Budgets for the experimental signal-driven consumer. The live single-target
 # input cycle uses its own preparation/consumption limits and bounded holds.
@@ -165,6 +220,15 @@ class _Signal(Enum):
     YES = "yes"
 
 
+class _HoldOutcome(Enum):
+    """单体路径一次阶段输入的结果。"""
+
+    DEFERRED = "deferred"    # 决策帧在按下前过期：没有下发任何触摸，下一拍重来
+    HELD = "held"            # 固定长按按满了请求的时长
+    OBSERVED = "observed"    # 自适应长按等到了要观察的状态
+    EXHAUSTED = "exhausted"  # 自适应长按按到最长时间也没等到
+
+
 @dataclass(frozen=True, slots=True)
 class _StationaryVisualGeometry:
     screen_size: tuple[int, int]
@@ -228,6 +292,16 @@ def _stationary_resource_appearance(image, geometry) -> str:
     endpoint_glow = (blue >= 200) & (green >= 210) & (red >= 245) & (red > green) & (green > blue)
     if np.all(filled[:, :-5]) and np.all(filled[:, -5:] | endpoint_glow[:, -5:]):
         return "full"
+    # 2026-12-09 囚笼实战帧：满条左段会变成白色高光（C 区 13:56 那帧左侧 58 列），右段由红渐变到橙。
+    # 红色填充过半、其余基本全是亮白、端点也点亮时按满处理（白到红的过渡处有几列偏粉，允许 3%）。
+    # 整屏白闪时红色不足一半，仍然读不出满。
+    white = (blue >= 190) & (green >= 190) & (red >= 190)
+    lit = filled | white
+    if (
+        white.any() and np.mean(filled) >= 0.5 and np.mean(lit[:, :-5]) >= 0.97
+        and np.all(lit[:, -5:] | endpoint_glow[:, -5:])
+    ):
+        return "full"
     dark = (
         (blue >= 35) & (blue <= 110) & (green >= 35) & (green <= 115)
         & (red >= 60) & (red <= 125) & (red - blue >= 8)
@@ -260,6 +334,17 @@ def _stationary_skill_blue_ring(image, geometry) -> _Signal:
     center = radius <= 0.28 * size
     white = np.all(pixels >= 200, axis=2) & (np.max(pixels, axis=2) - np.min(pixels, axis=2) <= 35)
     if np.mean(cyan[ring]) >= 0.50 and supported >= 6 and np.mean(white[center]) >= 0.03:
+        return _Signal.YES
+    # 实战里键亮的样子（2026-12-09 囚笼 A 区录像 96.7–111.1 s、C 区 13:56 整帧）：一圈发白的细环，
+    # 盘面是淡灰蓝，没有饱和的青色。亮带里亮度 200 以上的像素占 8% 以上、且比环外背景亮 15 以上才算；
+    # 没亮的那段时间这两个数是 0–5% 和不超过 11。
+    bright_ring = (radius >= 0.42 * size) & (radius <= 0.48 * size)
+    outside = (radius >= 0.53 * size) & (radius <= 0.60 * size)
+    peak = np.max(pixels, axis=2)
+    if (
+        np.mean(peak[bright_ring] >= 200) >= 0.08
+        and np.mean(peak[bright_ring]) - np.mean(peak[outside]) >= 15
+    ):
         return _Signal.YES
     return _Signal.UNKNOWN
 
@@ -397,6 +482,14 @@ class InverseCrown(BaseRole):
         self._resource_stats = {"rebuild_taps": 0, "started_at": None}
         # 恢复当拍抑制盲开大（方案 3.5 恢复/退出行）。
         self._recovery_resume = False
+        # 单体路径照录屏走的阶段：opening（普攻攒球）→ ball（按一下红／蓝球）→ ball_wait（松手后空一拍看条）
+        # → settle（这一下没涨就补普攻）。
+        self._single_stage = "opening"
+        self._single_finish_started = None
+        self._single_ball_seconds = 0.0
+        self._single_ball_step = 0  # _SINGLE_BALL_HOLDS 的下标：这一下按多长
+        self._single_ball_pressed = False  # 上一拍按过球，这一拍要看条涨没涨
+        self._single_debt_before = None  # 上一拍按下之前的厄债条读数
 
     def reset_state(self) -> None:
         entry = getattr(self.combat, "fresh_entry", None)
@@ -426,6 +519,12 @@ class InverseCrown(BaseRole):
         self._farm_ticks = 0
         self._post_ult_qte_used = False
         self._stationary_deadline = None
+        self._single_stage = "opening"
+        self._single_finish_started = None
+        self._single_ball_seconds = 0.0
+        self._single_ball_step = 0
+        self._single_ball_pressed = False
+        self._single_debt_before = None
 
     def is_input_protected(self) -> bool:
         # Special-ball holding, its required attack settlement, and ultimate
@@ -434,9 +533,7 @@ class InverseCrown(BaseRole):
         return self.inverse_crown_profile.enabled or self.phase in {
             "special_press", "special_attack", "burst_hold", "burst_slash",
         } or (
-            self.phase == "skill" and self._skill_sub in {
-                "cast", "cage", "finish", "tap_cast",
-            }
+            self.phase == "skill" and self._skill_sub in {"cast", "finish"}
         )
 
     def do_perform(self) -> None:
@@ -479,32 +576,52 @@ class InverseCrown(BaseRole):
             self._phase_idle()
 
     def _single_hold(self, node_name: str, seconds: float, *, start_deadline=None,
-                     should_stop=None) -> None:
+                     should_stop=None, until=None, minimum=None) -> _HoldOutcome:
         """Execute one bounded input, releasing through the existing scope.
 
         The elapsed interval completes the requested hold, not a claim about
         the game's charge state. Shared frame observation still checks stop,
         death and battle exit. Ultimate consumption is checked separately.
+
+        With ``until`` the hold also ends once that predicate holds on a
+        shared frame after ``minimum`` seconds (OBSERVED). A hold that reaches
+        ``seconds`` without it is released the same way (EXHAUSTED), timed from
+        the first frame observed after Down: the predicate turns true on that
+        soft limit, so the release never depends on the scope's hard deadline,
+        which a slow last frame would overrun.
         """
         scope = self.combat.input_scope
         scope.assert_active()
         if getattr(self.combat, "fresh_entry", None) is not None:
             self.combat.fresh_entry.retire()
+        hit = False
+        held_since = None
 
         def observe(_image):
+            nonlocal hit, held_since
             if self.combat._hp_zero_since is not None:
                 if self.combat.battle_over_for_hold("hp_zero"):
                     raise CombatHoldYielded("hp_zero")
                 scope.request_stop("hp_zero")
                 raise CombatInputError("inverse_crown:hp_zero")
-            return True  # shared stop/death checks passed; the scope times the hold
+            if until is None:
+                return True  # shared stop/death checks passed; the scope times the hold
+            now = scope.monotonic()
+            if held_since is None:
+                held_since = now
+            if until(_image):
+                hit = True
+                return True
+            return now - held_since >= seconds
 
         completed = self.action.hold_primary_input(
             node_name,
-            duration=seconds + scope.capture_timeout + scope.input_timeout + 2.0,
+            # An adaptive hold spends one more capture before its soft limit.
+            duration=seconds + (2 if until is not None else 1) * scope.capture_timeout
+            + scope.input_timeout + 2.0,
             observe=observe,
             start_deadline=start_deadline,
-            minimum_hold=seconds,
+            minimum_hold=seconds if minimum is None else minimum,
             should_stop=should_stop,
             yield_on_end=True,
         )
@@ -520,15 +637,159 @@ class InverseCrown(BaseRole):
         if completed is not True or scope.owned_contact is not None or scope.release_pending:
             raise CombatInputError("inverse_crown:single_hold_unconfirmed")
         scope.assert_active()
+        if until is None:
+            self.action.logger.info(
+                "inverse_crown_single input=%s requested_ms=%d host_dwell_met=true released=true",
+                node_name, round(seconds * 1000),
+            )
+            return _HoldOutcome.HELD
         self.action.logger.info(
-            "inverse_crown_single input=%s requested_ms=%d host_dwell_met=true released=true",
-            node_name, round(seconds * 1000),
+            "inverse_crown_single input=%s max_ms=%d ends_with=%s released=true",
+            node_name, round(seconds * 1000), "observed" if hit else "soft_limit",
         )
+        return _HoldOutcome.OBSERVED if hit else _HoldOutcome.EXHAUSTED
+
+    def _single_stage_hold(self, node_name: str, snapshot, **hold) -> _HoldOutcome:
+        """One stage input on ``snapshot``.
+
+        A decision frame that aged out before Down posts nothing and only
+        defers the stage to the next tick; the scope stays usable.
+        """
+        try:
+            self._validate_stationary_snapshot(snapshot, retained=True, defer_expired=True)
+        except _StationarySnapshotExpired:
+            return self._defer_stage(node_name)
+        self._check_stationary_budget()
+        try:
+            return self._single_hold(
+                node_name,
+                start_deadline=min(
+                    snapshot.captured_at + _SNAPSHOT_MAX_AGE, self._stationary_deadline,
+                ),
+                **hold,
+            )
+        except CombatHoldStartTimeout:
+            # The start check has proved no native Down was posted.
+            return self._defer_stage(node_name)
+
+    def _defer_stage(self, node_name: str) -> _HoldOutcome:
+        scope = self.combat.input_scope
+        if (
+            scope.owned_contact is not None or scope.release_pending
+            or scope.capture_in_flight or scope.pending_capture is not None
+        ):
+            raise CombatInputError("inverse_crown:stage_deferral_input_pending")
+        scope.assert_active()
+        # The aged-out frame must not look like a decision to a later tick.
+        scope.invalidate_frame()
+        self.action.logger.debug(
+            "inverse_crown_single stage_deferred input=%s reason=decision_frame_expired", node_name,
+        )
+        return _HoldOutcome.DEFERRED
+
+    def _require_decision_frame(self, image, metadata) -> None:
+        """The observation and its frame must still be the scope's current pair before input."""
+        scope = self.combat.input_scope
+        if (
+            self.combat.frame is not image or scope.frame_metadata is not metadata
+            or scope.last_frame_metadata is not metadata
+        ):
+            raise CombatInputError("inverse_crown:observation_frame_replaced")
+
+    def _single_debt_grew(self) -> bool:
+        """Judge the ball press that ended on an earlier tick, on this frame.
+
+        True presses again with the same length. False queues the short attack
+        and holds the next press longer. A bar that cannot be read (other
+        layouts) never reads as growth, so those fall back to the long holds.
+        """
+        self._single_ball_pressed = False
+        pressed = _SINGLE_BALL_HOLDS[self._single_ball_step]
+        before, self._single_debt_before = self._single_debt_before, None
+        after = debt_fill_ratio(self.combat.frame)
+        grew = (
+            before is not None and after is not None
+            and after - before >= _SINGLE_DEBT_GAIN
+        )
+        if not grew:
+            self._single_ball_step = min(
+                self._single_ball_step + 1, len(_SINGLE_BALL_HOLDS) - 1,
+            )
+        self.action.logger.info(
+            "inverse_crown_single ball_press seconds=%.1f debt=%s->%s grew=%s next_seconds=%.1f",
+            pressed,
+            "unreadable" if before is None else f"{before:.2f}",
+            "unreadable" if after is None else f"{after:.2f}",
+            grew,
+            _SINGLE_BALL_HOLDS[self._single_ball_step],
+        )
+        return grew
+
+    def _single_stage_input(self, snapshot) -> None:
+        """The user's recorded order: attacks, then one ball press at a time.
+
+        The recording presses the special ball about one second at a time,
+        four times, until the debt bar is full. A press is judged on the frame
+        after a pause tick: the bar grew, so the same length presses again; it
+        did not, so a short attack comes first (the guide's charged normal
+        attack grants debt and rebuilds orbs) and the next press is held
+        longer. Every completed or deferred stage re-enters prepare with a
+        fresh budget, so no preparation timer ends this battle's input.
+        """
+        stage = self._single_stage
+        scope = self.combat.input_scope
+        if stage == "opening":
+            self.phase = "opening_attack"
+            outcome = self._single_stage_hold("攻击", snapshot, seconds=_SINGLE_OPENING_ATTACK_SECONDS)
+            if outcome is not _HoldOutcome.DEFERRED:
+                self._single_stage = "ball"
+        elif stage == "ball_wait":
+            # 松手后的头一帧可能还在放连段的收尾：这一拍只观察，下一拍再读条。
+            self._single_stage = "ball"
+        elif stage == "ball":
+            if self._single_ball_pressed and not self._single_debt_grew():
+                self._single_stage = "settle"
+            else:
+                self.phase = "special_hold"
+                before = debt_fill_ratio(self.combat.frame)
+                started = scope.monotonic()
+                outcome = self._single_stage_hold(
+                    "长按1号球", snapshot,
+                    seconds=_SINGLE_BALL_HOLDS[self._single_ball_step],
+                    minimum=_SINGLE_BALL_MIN_SECONDS, until=debt_is_full,
+                )
+                if outcome is not _HoldOutcome.DEFERRED:
+                    self._single_ball_seconds += scope.monotonic() - started
+                    self._single_debt_before, self._single_ball_pressed = before, True
+                    self._single_stage = "ball_wait"
+        if self._single_stage == "settle":
+            self.phase = "attack_settlement"
+            outcome = self._single_stage_hold("攻击", snapshot, seconds=_SINGLE_SETTLE_ATTACK_SECONDS)
+            if outcome is not _HoldOutcome.DEFERRED:
+                self._single_stage = "ball"
+        self._single_prepare()
+
+    def _wait_without_input(self) -> None:
+        """This frame authorizes no input: watch for the fight's end and keep prepare's budget paused."""
+        if self.combat.observe_hold_state(self.combat.frame):
+            self.combat._in_combat = False
+        if self.phase == "prepare" and self.combat._in_combat:
+            # 读不到可用观察的这段时间不计准备预算，免得长演出之后被当成卡住而放弃本场。
+            self._stationary_deadline = self.combat.input_scope.monotonic() + _SINGLE_PREPARE_TIMEOUT
 
     def _single_prepare(self) -> None:
         self.phase = "prepare"
         self._single_finish_started = None
         self._stationary_deadline = self.combat.input_scope.monotonic() + _SINGLE_PREPARE_TIMEOUT
+
+    def _single_resume(self) -> None:
+        """The ultimate wait is over: start again from the opening attacks."""
+        self._single_stage = "opening"
+        self._single_ball_seconds = 0.0
+        self._single_ball_step = 0
+        self._single_ball_pressed = False
+        self._single_debt_before = None
+        self._single_prepare()
 
     def _single_ultimate(self, snapshot, *, should_stop=None) -> None:
         scope = self.combat.input_scope
@@ -548,8 +809,9 @@ class InverseCrown(BaseRole):
         """The ultimate's cinematic is over for all the strategy can observe.
 
         A frame with readable HP is back and the bar is no longer in the full state that
-        authorized the skill. That is not proof of consumption, so prepare still gates the
-        next skill on a fresh full bar and ring. A bar that still reads full keeps waiting.
+        could have authorized the skill. That is not proof of consumption, so the next
+        skill still needs a full bar on a new decision frame. A bar that still reads
+        full keeps waiting, up to the stage's own bound.
         """
         started = getattr(self, "_single_finish_started", None)
         return (
@@ -616,13 +878,16 @@ class InverseCrown(BaseRole):
         return True
 
     def _perform_single(self) -> None:
-        """Single-target standing cycle using the confirmed input sequence.
+        """Single-target standing cycle in the user's recorded order.
 
-        An activated special-ring match starts the special/attack pair. The
-        required attack is always released before considering an ultimate.
-        Full resource plus the illuminated skill button authorizes the skill,
-        and a later empty resource observation confirms its consumption. A bar
-        that only stops reading full ends the wait as well, without claiming it.
+        Opening attacks build orbs, then the special ball is pressed one hold
+        at a time until the debt bar is full (2026-12-09: holding the ball
+        first thing after the switch gained nothing, so the attacks come
+        first). Full resource plus the illuminated skill button authorizes
+        the skill; a later bar that stops reading full ends the cinematic
+        wait. No preparation timer ends this battle's input: each completed
+        hold re-enters prepare, and the ultimate wait resumes into prepare
+        at its bound instead of giving the battle up.
         """
         scope = self.combat.input_scope
         if scope is None:
@@ -635,62 +900,74 @@ class InverseCrown(BaseRole):
                 raise CombatInputError("inverse_crown:unfinished_single_stage")
             if self._settlement_pending:
                 raise CombatInputError("inverse_crown:unfinished_single_settlement")
-            self._check_stationary_budget()
+            # The finish wait only observes; its bound is applied below, not as a failed stage.
+            waiting = self.phase == "ultimate_finish"
+            self._check_stationary_budget(bounded_wait=waiting)
             if self.phase == "prepare" and self._try_single_dispatch_ultimate(scope):
                 return
             # Most frames still need a dedicated capture at the decision point.
-            self._check_stationary_budget()
-            scope.capture_frame()
-            snapshot = self._observe_stationary(
-                self.combat.frame, allow_missing_hp=True, skip_slash=True,
-            )
+            self._check_stationary_budget(bounded_wait=waiting)
+            image = scope.capture_frame()
+            metadata = scope.frame_metadata
+            try:
+                snapshot = self._observe_stationary(
+                    image, allow_missing_hp=True, skip_slash=True, defer_expired=True,
+                    bounded_wait=waiting,
+                )
+            except _StationarySnapshotExpired:
+                # 血量或信号读取跨过了 1 s：这一帧太旧，不能授权输入。等下一帧，不算失败
+                # （2026-12-09 囚笼 A、C 区都是这样一帧过期之后就放弃了本场）。
+                self._wait_without_input()
+                scope.invalidate_frame()
+                return
             if snapshot is None:
                 # Effects/cinematics can briefly hide HP, and result pages
                 # remove it. Observe without input under the unchanged stage
                 # deadline. Normal input paths already share this exit check;
                 # duplicating it on every frame would spend the freshness budget.
-                if self.combat.observe_hold_state(self.combat.frame):
-                    self.combat._in_combat = False
+                self._wait_without_input()
                 return
-            self._check_stationary_budget()
+            self._check_stationary_budget(bounded_wait=waiting)
             if self.phase == "ultimate_finish":
                 if snapshot.resource_appearance == "empty":
                     self.action.logger.info("inverse_crown_single ultimate_resource_consumed=true")
-                    self._single_prepare()
+                    self._single_resume()
                 elif self._single_finish_wait_expired(scope, snapshot):
                     self.action.logger.warning(
                         "inverse_crown_single ultimate_finish_wait_bounded resource=%s elapsed=%.1fs",
                         snapshot.resource_appearance,
                         scope.monotonic() - self._single_finish_started,
                     )
+                    self._single_resume()
+                elif scope.monotonic() >= self._stationary_deadline:
+                    # 45 s 内既没读到「空」也没离开「满」：不再等下去，回准备阶段按新观察重新判断，
+                    # 不再因此放弃本场输入（2026-12-09 A、C 区就是这样站桩到结束的）。
+                    self.action.logger.warning(
+                        "inverse_crown_single ultimate_finish_wait_timeout resource=%s",
+                        snapshot.resource_appearance,
+                    )
+                    self._single_resume()
+                return
+            self._require_decision_frame(image, metadata)
+            bar_full = snapshot.resource_appearance == "full" or debt_is_full(image)
+            if snapshot.ultimate_ready is _Signal.YES or (
+                bar_full and self._single_ball_seconds >= _SINGLE_BALL_MIN_SECONDS
+            ):
+                if snapshot.ultimate_ready is not _Signal.YES:
+                    # 满厄债时大招键就亮（攻略原文）。键亮没认出来、但这一轮已经按过球且条读满时照样按一次；
+                    # 没就绪时按键没有效果。
+                    self.action.logger.info(
+                        "inverse_crown_single ultimate_start_source=debt_bar held_ball=%.1fs",
+                        self._single_ball_seconds,
+                    )
+                try:
+                    self._single_ultimate(snapshot)
+                except CombatHoldStartTimeout:
+                    # No skill Down was posted: the next frame decides again.
+                    self._defer_stage("技能")
                     self._single_prepare()
                 return
-            if snapshot.ultimate_ready is _Signal.YES:
-                self._single_ultimate(snapshot)
-                return
-            special = self.action.check_status(_SPECIAL_BALL_NODE, image=self.combat.frame)
-            self._validate_stationary_snapshot(snapshot, retained=True)
-            if special:
-                self._check_stationary_budget()
-                self.phase = "special_hold"
-                self._single_hold(
-                    "长按1号球", _BURST_HOLD_MS / 1000,
-                    start_deadline=min(
-                        snapshot.captured_at + _SNAPSHOT_MAX_AGE,
-                        self._stationary_deadline,
-                    ),
-                )
-                self.phase = "attack_settlement"
-                self._settlement_pending = True
-                # Keep the pair in this call. A main-loop role scan or QTE
-                # here can spend the short special-to-attack transition.
-                self._single_hold("攻击", _CHARGED_SLASH_MS / 1000)
-                self._settlement_pending = False
-                self._single_prepare()
-                return
-            # No usable special or ultimate yet. Ordinary attacks replenish
-            # blade resource without consuming a teammate's switch/QTE button.
-            self._rebuild_stationary_resource(snapshot, defer_expired=True)
+            self._single_stage_input(snapshot)
         except _HoldYielded:
             # The scope already released cleanly; this is not a failed stage.
             raise
@@ -842,7 +1119,15 @@ class InverseCrown(BaseRole):
             raise CombatInputError("inverse_crown:invalid_or_expired_snapshot")
 
     def _observe_stationary(self, image, *, allow_missing_hp=False,
-                            dispatch_candidate=False, skip_slash=False) -> _StationarySignals | None:
+                            dispatch_candidate=False, skip_slash=False,
+                            defer_expired=False, bounded_wait=False) -> _StationarySignals | None:
+        """Read one decision frame.
+
+        ``defer_expired`` turns an observation that aged out into
+        ``_StationarySnapshotExpired``, so the single cycle can wait for the
+        next frame instead of failing the scope. ``bounded_wait`` skips the
+        stage-budget check for a stage that only observes.
+        """
         scope = self.combat.input_scope
         scope.assert_active()
         if image is None or image is not self.combat.frame or scope.frame_metadata is None:
@@ -854,7 +1139,7 @@ class InverseCrown(BaseRole):
         scope.assert_active()
         if scope.frame_metadata is not metadata or self.combat.frame is not image:
             raise CombatInputError("inverse_crown:hp_frame_replaced")
-        self._check_stationary_budget()
+        self._check_stationary_budget(bounded_wait=bounded_wait)
         if not hp.alive:
             if dispatch_candidate:
                 # A frame that has not authorized input can yield to the
@@ -870,11 +1155,12 @@ class InverseCrown(BaseRole):
         # the stage budget, became stale, or replaced this scope/frame binding.
         self._validate_stationary_snapshot(_StationarySignals(
             metadata.generation, metadata.sequence, metadata.captured_at, hp=hp,
-        ), defer_expired=dispatch_candidate)
+        ), defer_expired=dispatch_candidate or defer_expired)
         snapshot = replace(self._read_stationary_signals(image), hp=hp)
         if self.combat.input_scope is not scope:
             raise CombatInputError("inverse_crown:observation_scope_replaced")
-        self._validate_stationary_snapshot(snapshot, defer_expired=dispatch_candidate)
+        self._validate_stationary_snapshot(
+            snapshot, defer_expired=dispatch_candidate or defer_expired)
         if self.inverse_crown_profile.scene == "single" and snapshot.slash_phase is _Signal.YES:
             # 单体场景不进斩击分支，这个像素检测在实战里只会在 Boss 的红色特效中变阳
             # （2026-12-09 囚笼 A 区地狱）。尚未授权输入的帧直接让给下一次观察。
@@ -900,7 +1186,14 @@ class InverseCrown(BaseRole):
             self.combat.input_scope.monotonic() + _STATIONARY_BUDGETS[phase]
         )
 
-    def _check_stationary_budget(self):
+    def _check_stationary_budget(self, *, bounded_wait: bool = False) -> None:
+        """Raise once the stage budget is spent.
+
+        ``bounded_wait`` marks a caller that only observes and applies its own
+        bound: 实战单体流程的大招收尾到期回准备阶段，不在这里放弃本场。
+        """
+        if bounded_wait:
+            return
         if self.combat.input_scope.monotonic() >= self._stationary_deadline:
             self.action.logger.warning("inverse_crown_stationary guard=budget_exhausted phase=%s", self.phase)
             raise CombatInputError(f"inverse_crown:{self.phase}_budget_exhausted")
@@ -1159,7 +1452,17 @@ class InverseCrown(BaseRole):
             scope.fail(f"inverse_crown:requested={failed_phase}/{self._skill_sub or '-'}_actual_failed:{type(exc).__name__}")
             raise
     def _energy_almost_full(self) -> bool:
-        return bool(self.action.check_status(_ENERGY_FULL_NODE))
+        if self.action.check_status(_ENERGY_FULL_NODE):
+            return True
+        # 2026-12-09 囚笼实战：满条左段是白色高光，节点的红色 ColorMatch 会漏；条按占比读满也算。
+        return debt_is_full(self.action._get_image())
+
+    def _debt_empty(self, image) -> bool:
+        if self.action.check_status(_ENERGY_EMPTY_NODE, image=image):
+            return True
+        # 节点的「空」要求整条落进训练场标定的窄色带，实战背景下读不出来；条上一点亮色都没有也算空。
+        ratio = debt_fill_ratio(image)
+        return ratio is not None and ratio <= 0.02
 
     def _red_ring_ready_threshold(self) -> int:
         rank = self.inverse_crown_profile.effective_rank
@@ -1174,23 +1477,19 @@ class InverseCrown(BaseRole):
             return False
         return bool(node.get("attach", {}).get("cage", False))
 
-    def _enter_skill(self, *, switch_after: bool, ring_ready: bool = False) -> None:
+    def _enter_skill(self, *, switch_after: bool) -> None:
+        """进大招阶段：等厄债条满，再长按大招到蓄力满（万劫）。
+
+        囚笼与战区不分派：特殊球外圈那道红色刻度环是深渊相倒计时，不是大招就绪信号，
+        「红环就绪就点按施法」的分支已去掉（2026-12-10 按攻略原文与用户录屏更正，台账 §2.637）。
+        """
         self._skill_switch_after = switch_after
         # 循环标记按新机会更新：每个大招周期一次后置 QTE，同场后续大招不被首个周期锁死。
         self._post_ult_qte_used = False
-        if self._is_cage_mode():
-            self.action.logger.info("cage: True")
-            self._skill_sub = "cage"
-        elif ring_ready:
-            # 红环已确认就绪：跳过等待失效能量节点，直接红环即点循环。
-            self.action.logger.info("cage: False 红环就绪，点按施法")
-            self._skill_sub = "tap_cast"
-            self._skill_cast_ticks = 0
-        else:
-            self.action.logger.info("cage: False")
-            self._skill_sub = "charge"
-            self._skill_charge_deadline = time.monotonic() + _SKILL_CHARGE_TIMEOUT
-            self._skill_cast_ticks = 0
+        self.action.logger.info("cage: %s，等厄债条满后长按大招", self._is_cage_mode())
+        self._skill_sub = "charge"
+        self._skill_charge_deadline = time.monotonic() + _SKILL_CHARGE_TIMEOUT
+        self._skill_cast_ticks = 0
         self.phase = "skill"
 
     def _finish_skill(self) -> None:
@@ -1216,7 +1515,7 @@ class InverseCrown(BaseRole):
 
         ball_count = self.action.count_signal_balls()
         if ball_count >= self._red_ring_ready_threshold():
-            self.action.logger.info("红环就绪(%s/16)，进入红球全消爆发", ball_count)
+            self.action.logger.info("信号球 %s 个，长按特殊球打连段", ball_count)
             self.phase = "burst_hold"
             return
 
@@ -1250,10 +1549,7 @@ class InverseCrown(BaseRole):
             raise InverseCrownUnavailable(
                 "special_attack_hold_failed", actual=self.implementation_name,
             )
-        self._enter_skill(
-            switch_after=True,
-            ring_ready=self.action.count_signal_balls() >= self._red_ring_ready_threshold(),
-        )
+        self._enter_skill(switch_after=True)
 
     def _phase_burst_hold(self) -> None:
         """沿用第1槽特殊球的已校准长按入口。"""
@@ -1273,16 +1569,13 @@ class InverseCrown(BaseRole):
         self.phase = "burst_slash"
 
     def _phase_burst_slash(self) -> None:
-        """长按普攻蓄力横扫，随后按 cage/普通分派大招。"""
+        """长按普攻蓄力横扫，随后进大招阶段。"""
         self.action.logger.info("长按普攻蓄力横扫")
         self.action.long_press_attack(_CHARGED_SLASH_MS)
-        self._enter_skill(switch_after=True, ring_ready=True)
+        self._enter_skill(switch_after=True)
 
     def _phase_skill(self) -> None:
-        if self._skill_sub == "cage":
-            self.action.long_press_skill(2000)
-            self._finish_skill()
-        elif self._skill_sub == "charge":
+        if self._skill_sub == "charge":
             if self._energy_almost_full():
                 self._skill_sub = "cast"
                 self._skill_cast_ticks = 0
@@ -1303,9 +1596,8 @@ class InverseCrown(BaseRole):
             first_cast = self._skill_cast_ticks == 0
             self._skill_cast_ticks += 1
             if first_cast:
-                # Match the existing cage hold as a provisional duration;
-                # only subsequent energy observation can confirm consumption.
-                result = self.action.long_press_skill(2000)
+                # 万劫：按住大招到蓄力条满（录屏两场按了约 3 s 和约 4.5 s）。
+                result = self.action.long_press_skill(_ULT_HOLD_MS)
                 if self.combat.context.tasker.stopping:
                     return
                 if result is not True and getattr(result, "success", None) is not True:
@@ -1315,7 +1607,7 @@ class InverseCrown(BaseRole):
             image = self.action._get_image()
             if self.combat.context.tasker.stopping:
                 return
-            empty = self.action.check_status(_ENERGY_EMPTY_NODE, image=image)
+            empty = self._debt_empty(image)
             if self.combat.context.tasker.stopping:
                 return
             if empty:
@@ -1324,19 +1616,6 @@ class InverseCrown(BaseRole):
                 raise InverseCrownUnavailable(
                     "skill_empty_not_confirmed", actual=self.implementation_name,
                 )
-        elif self._skill_sub == "tap_cast":
-            self._skill_cast_ticks += 1
-            if self.combat.context.tasker.stopping:
-                return
-            self.action.tap_inverse_crown_special()
-            if self.combat.context.tasker.stopping:
-                return
-            ball_count = self.action.count_signal_balls()
-            if (
-                ball_count < self._red_ring_ready_threshold()
-                or self._skill_cast_ticks >= _TAP_CAST_MAX
-            ):
-                self._skill_sub = "finish"
         elif self._skill_sub == "finish":
             #self.action.long_press_attack(4000)
             self._finish_skill()

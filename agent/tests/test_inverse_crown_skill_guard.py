@@ -96,20 +96,58 @@ def test_confirmed_ready_enters_protected_cast_even_at_deadline(inverse_skill, a
     assert role.phase == "switch" and role._post_ult_qte_used
 
 
-def test_cage_skill_preserves_existing_protected_release(inverse_skill):
+def test_cage_skill_waits_for_the_debt_bar_like_any_other_mode(inverse_skill):
+    """囚笼不再一进大招阶段就长按：一样先等厄债条满，满了才进入受保护的施法。
+
+    原先这里断言 cage 模式直接走「长按技能」分支（2026-12-10 按攻略原文与用户录屏更正，台账 §2.637）。
+    """
     context, combat, role, _ = inverse_skill
     context.node_data["选择角色程序"] = {"attach": {"cage": True}}
     role._enter_skill(switch_after=True)
 
-    assert role._skill_sub == "cage" and combat.is_observation_protected()
-    ready = make_hit()
-    ready.best_result.box = (1100, 100, 120, 120)
-    context.recognition_map["释放蓝色QTE"] = ready
+    assert role._skill_sub == "charge" and not combat.is_observation_protected()
+    role.do_perform()
+    assert context.actions == ["闪避", "攻击"] and "长按技能" not in context.actions
+
+    context.recognition_map["检查逆冕能量即将满"] = make_hit()
+    role.do_perform()
+    assert role._skill_sub == "cast" and combat.is_observation_protected()
+
+
+def _debt_frame(lit_columns, *, white_columns=0):
+    import numpy as np
+
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    frame[62:65, 76:76 + lit_columns] = (50, 70, 180)
+    if white_columns:
+        frame[62:65, 76:76 + white_columns] = (235, 235, 245)
+    return frame
+
+
+def test_full_debt_bar_authorizes_the_cast_without_the_energy_node(inverse_skill):
+    """2026-12-09 囚笼实战：满条左段是白色高光，「即将满」的 ColorMatch 节点会漏；条按占比读满也算。"""
+    context, combat, role, _ = inverse_skill
+    role.combat.frame = _debt_frame(213, white_columns=58)
+    role._enter_skill(switch_after=True)
+
     role.do_perform()
 
-    assert context.actions == ["长按技能", "辅助机"]
-    assert len(context.tasker.controller.clicks) == 1
-    assert role.phase == "switch" and role._post_ult_qte_used
+    assert role._skill_sub == "cast" and context.actions == []
+    assert combat.is_observation_protected()
+
+
+def test_unlit_debt_bar_finishes_the_cast_without_the_empty_node(inverse_skill):
+    """「空」节点要求整条落进训练场标定的窄色带，实战读不出来；条上一点亮色都没有也算空。"""
+    context, combat, role, _ = inverse_skill
+    role.phase, role._skill_sub = "skill", "cast"
+    role._skill_switch_after = True
+    role.do_perform()  # the hold
+    assert role._skill_sub == "cast"
+    combat.frame = _debt_frame(0)
+
+    role.do_perform()
+
+    assert role._skill_sub == "finish" and context.actions == ["长按技能"]
 
 
 def test_stop_before_charge_tick_prevents_all_actions(inverse_skill):
@@ -179,7 +217,7 @@ def test_cast_holds_once_then_only_observes_until_empty(inverse_skill, monkeypat
 
     assert role._skill_cast_ticks == 4 and role._skill_sub == "finish"
     assert context.actions == ["长按技能"]
-    assert context.node_data["长按技能"]["action"]["param"]["duration"] == 2000
+    assert context.node_data["长按技能"]["action"]["param"]["duration"] == module._ULT_HOLD_MS
     switch.assert_not_called()
 
 

@@ -64,7 +64,7 @@ from action.combat.core.switch import (
 )
 from action.combat.core.team import (
     GENERIC_CLS_NAME, TEAM_COLORS, TeamSnapshot, load_confirmed_role_names,
-    load_team_roster_from_context,
+    load_team_roster_from_context, role_display_name_to_cls,
 )
 from action.combat.timing import active_delay
 from action.combat.config.LoadSetting import ROLE_ACTIONS
@@ -231,6 +231,8 @@ class CombatTask:
         self.battle_state = "unknown"
         self.out_of_combat_reason = ""
         self.loop_count = 0
+        self._rotation_opener_done = False
+        self._rotation_opener_since: float | None = None
         self.outcome: CombatOutcome | None = None
         self._role_bindings: list[RoleBinding] = []
         self._role_binding_latest: dict[str, tuple[str, str, str | None]] = {}
@@ -247,6 +249,8 @@ class CombatTask:
         self.roles: dict[str, BaseRole] = {}
         self.current_role_name: str = ""
         self._last_field_cls: str = ""
+        # 进战时发布过实名的色位（预设编队）。这里的 GeneralFight 是确定的成员，不是占位。
+        self._confirmed_role_names: dict[str, str] | None = None
         self.last_switch_attempt_time: float = 0.0
         self._switch_attempt_cooldown: float = 0.0
         self._role_swap_cd_until: dict[str, float] = {}
@@ -592,7 +596,75 @@ class CombatTask:
             self.can_switch(),
             self.switch_cooldown_remaining(),
         )
+        if self._rotation_opener(role):
+            return
         role.perform()
+
+    # 冰队轮切顺序（类名）：逆冕 → 骇影 → 万事 → 逆冕。用户 11-09 录屏战区段一圈约 44 s。
+    ICE_ROTATION = ("InverseCrown", "Spectre", "GeneralFight")
+    # 开场换逆冕只在这个时间窗内尝试（切人失败会把当前角色的阶段重置成 idle，不能一直试）。
+    ROTATION_OPENER_WINDOW = 10.0
+
+    def _team_cls_names(self) -> list[str]:
+        return [role.cls_name for role in self.roles.values() if role is not None]
+
+    def _ice_rotation_team(self) -> bool:
+        """全队正好是冰队三人时才照录屏的顺序介入；带逆冕的其他队伍沿用原有选择。"""
+        return set(self._team_cls_names()) == set(self.ICE_ROTATION)
+
+    def _rotation_preferred_cls(self, requester: BaseRole) -> str | None:
+        """冰队里离场时优先交给顺序里的下一位。"""
+        if not self._ice_rotation_team() or requester.cls_name not in self.ICE_ROTATION:
+            return None
+        if not self._rotation_opener_done and requester.cls_name != "InverseCrown":
+            return "InverseCrown"
+        order = self.ICE_ROTATION
+        return order[(order.index(requester.cls_name) + 1) % len(order)]
+
+    def _rotation_opener(self, role: BaseRole) -> bool:
+        """开场先把逆冕换上来（用户 11-09 录屏囚笼三场：万事只站 0.7 s）。
+
+        只在开局 ``ROTATION_OPENER_WINDOW`` 秒内尝试，这一次定向换人不等
+        ``FIELD_MIN_STAY``（上场防抖是给往复切换用的）；切不了（重试 CD）时
+        当前角色照常出招，下一拍再试。时间窗过了就按各自脚本打。
+        """
+        if self._rotation_opener_done:
+            return False
+        if (
+            self.is_switch_disabled() or self.team is None or self.team.is_solo()
+            or not self._ice_rotation_team() or role.cls_name == "InverseCrown"
+        ):
+            self._rotation_opener_done = True
+            return False
+        now = time.monotonic()
+        if self._rotation_opener_since is None:
+            self._rotation_opener_since = now
+        if now - self._rotation_opener_since >= self.ROTATION_OPENER_WINDOW:
+            self.logger.info(
+                "轮切: 开场 %.0f s 内没能切到逆冕，按各自脚本打", self.ROTATION_OPENER_WINDOW,
+            )
+            self._rotation_opener_done = True
+            return False
+        # 切不了就不去调 request_role_switch：那条路会把当前角色的阶段重置成 idle。
+        if not self.can_switch(opening=True):
+            return False
+        if self.request_role_switch(role, opening=True):
+            self._rotation_opener_done = True
+            return True
+        return False
+
+    def slot_identity_confirmed(self, color: str) -> bool:
+        """这个色位的成员进战时发布过实名（预设编队）。
+
+        发布过实名的 GeneralFight 是确定的通用角色，不是等场上识别来补全的占位。
+        2026-12-09 战区：逆冕离场换万事，切人 0.2 秒就「到位」、一下没点，名单还被改成
+        「R 位是逆冕」，之后两场都切不回来。
+        """
+        if self.team is None or self._confirmed_role_names is None:
+            return False
+        key = color.upper()
+        name = self._confirmed_role_names.get(key)
+        return bool(name) and role_display_name_to_cls(name) == self.team.cls_at(key)
 
     def _set_team_cls_at(self, color: str, cls_name: str) -> None:
         if self.team is None:
@@ -735,7 +807,11 @@ class CombatTask:
         if roster_cls == detected_cls:
             return display_name, roster_cls
 
-        if roster_cls == "GeneralFight" and detected_cls not in ("GeneralFight",):
+        if (
+            roster_cls == "GeneralFight"
+            and detected_cls not in ("GeneralFight",)
+            and not self.slot_identity_confirmed(key)
+        ):
             self._rebind_role_at(key, detected_cls)
             return display_name, detected_cls
 
@@ -996,6 +1072,7 @@ class CombatTask:
         if (
             self.team.cls_at(cur) == role.cls_name
             and role.cls_name == "GeneralFight"
+            and not self.slot_identity_confirmed(cur)
         ):
             self.logger.info(
                 "场上校验: 色位 %s roster=%s，识别为 %s (%s)，修正策略",
@@ -1016,7 +1093,11 @@ class CombatTask:
 
         if new_color is None:
             gf_color = next(
-                (c for c in TEAM_COLORS if self.team.cls_at(c) == "GeneralFight"),
+                (
+                    c for c in TEAM_COLORS
+                    if self.team.cls_at(c) == "GeneralFight"
+                    and not self.slot_identity_confirmed(c)
+                ),
                 None,
             )
             if gf_color:
@@ -1029,6 +1110,16 @@ class CombatTask:
                 )
                 self._rebind_role_at(gf_color, detected_cls)
                 new_color = gf_color
+            elif self.slot_identity_confirmed(cur):
+                # 发布过实名的色位不改写：单帧认成名单外的角色时按原成员继续打。
+                self.logger.warning(
+                    "场上校验: 色位 %s 是已确认的 %s，识别为 %s (%s)，不改名单",
+                    cur,
+                    role.cls_name,
+                    display_name,
+                    detected_cls,
+                )
+                return False
             else:
                 self.logger.info(
                     "场上校验: 期望 %s 不在场，识别为 %s (%s)，修正当前色位 %s",
@@ -1115,6 +1206,11 @@ class CombatTask:
 
         self.team = snapshot
         self.roles = {}
+        self._rotation_opener_done = False
+        self._rotation_opener_since = None
+        self._confirmed_role_names = load_confirmed_role_names(
+            self.context, {color: snapshot.cls_at(color) for color in TEAM_COLORS}
+        )
         for color in TEAM_COLORS:
             cls_name = snapshot.cls_at(color)
             if cls_name:
@@ -1187,6 +1283,7 @@ class CombatTask:
         """选切人目标色位；仅考虑当前可见 QTE 的 roster 色位。"""
         if self.is_switch_disabled() or self.team is None or self.team.is_solo():
             return None
+        from_cls = resolve_cls_label(requester.cls_name)
 
         if self.SWITCH_STUB:
             others = self.team.other_filled_colors()
@@ -1233,6 +1330,13 @@ class CombatTask:
         if must_targets:
             return must_targets[0]
 
+        preferred = self._rotation_preferred_cls(requester)
+        if preferred is not None:
+            for color, _, role in allowed:
+                if role.cls_name == preferred:
+                    self.logger.debug("轮切: %s 离场优先交给 %s", from_cls, preferred)
+                    return color
+
         requester_type = _role_type_for_cls(requester.cls_name)
         if requester_type == "Attacker":
             for prefer_type in ("Support", "Tank"):
@@ -1242,14 +1346,17 @@ class CombatTask:
 
         return allowed[self.loop_count % len(allowed)][0]
 
-    def request_role_switch(self, requester: BaseRole) -> bool:
-        """切人统一入口：由 BaseRole.perform(switch) 或 switch_next() 调用。"""
+    def request_role_switch(self, requester: BaseRole, *, opening: bool = False) -> bool:
+        """切人统一入口：由 BaseRole.perform(switch) 或 switch_next() 调用。
+
+        ``opening``：开场的定向换人（逆冕先上）不等站场时长。
+        """
         from_name = resolve_cls_label(requester.cls_name)
         if self.is_switch_disabled():
             self.logger.info("切人跳过 [%s]: 切人已屏蔽", from_name)
             requester.on_switch_failed()
             return False
-        if not self.can_switch():
+        if not self.can_switch(opening=opening):
             retry = self.switch_retry_cooldown_remaining()
             stay = self.field_stay_cooldown_remaining()
             if retry > 0:
@@ -1289,7 +1396,7 @@ class CombatTask:
             resolve_cls_label(target_cls),
             target_color,
         )
-        if self.switch_to_color(target_color, attacker=requester):
+        if self.switch_to_color(target_color, attacker=requester, opening=opening):
             requester.reset_state()
             requester.on_switch_succeeded()
             return True
@@ -1305,15 +1412,18 @@ class CombatTask:
             return None
         return self.team.current_cls()
 
-    def can_switch(self) -> bool:
-        """当前主站是否可发起切人（站场最短时长 + 失败重试 CD）。"""
+    def can_switch(self, *, opening: bool = False) -> bool:
+        """当前主站是否可发起切人（站场最短时长 + 失败重试 CD）。
+
+        ``opening``：开场的定向换人不等站场时长，失败重试 CD 照旧。
+        """
         if self.is_switch_disabled():
             return False
         if self.SWITCH_STUB:
             return True
         if self.switch_retry_cooldown_remaining() > 0:
             return False
-        return self.field_stay_cooldown_remaining() <= 0.0
+        return opening or self.field_stay_cooldown_remaining() <= 0.0
 
     def switch_retry_cooldown_remaining(self) -> float:
         """切人失败后的重试 CD 剩余秒数。"""
@@ -1348,12 +1458,15 @@ class CombatTask:
             self.field_stay_cooldown_remaining(),
         )
 
-    def switch_to_color(self, color: str, *, attacker: BaseRole | None = None) -> bool:
+    def switch_to_color(
+        self, color: str, *, attacker: BaseRole | None = None, opening: bool = False,
+    ) -> bool:
         """
         按色位切人：须先识别到目标 QTE，再盲发「攻击 + 换人」直到切换成功或超时。
 
         战前 roster 已写入 team；验证用 attack_template 比对目标色位 cls。
         CD 未好或 QTE 不可见 / 验证超时 → False，保持当前角色流程。
+        ``opening``：开场的定向换人不等站场时长。
         """
         if self.is_switch_disabled():
             self.logger.debug("切人已暂时屏蔽")
@@ -1405,7 +1518,7 @@ class CombatTask:
             )
             return True
 
-        if not self.can_switch():
+        if not self.can_switch(opening=opening):
             stay = self.field_stay_cooldown_remaining()
             retry = self.switch_retry_cooldown_remaining()
             if retry > 0:
@@ -1437,6 +1550,7 @@ class CombatTask:
             poll_interval=self.SWITCH_VERIFY_POLL,
             should_stop=self._should_stop,
             combat=self,
+            confirmed=self.slot_identity_confirmed(target),
         ):
             elapsed = time.monotonic() - switch_started
             self.last_switch_attempt_time = time.monotonic()

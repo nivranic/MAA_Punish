@@ -113,7 +113,7 @@ def test_shared_attack_returns_false_if_warning_check_observes_stop(monkeypatch)
 @pytest.mark.parametrize("stopped,phase,skill_sub", [
     (True, "farm", ""), (True, "skill", "charge"),
     (False, "special_press", ""), (False, "special_attack", ""),
-    (False, "skill", "cast"), (False, "skill", "cage"), (False, "skill", "finish"),
+    (False, "skill", "cast"), (False, "skill", "finish"),
 ])
 def test_stopped_or_protected_role_does_not_acquire_warning_frame(monkeypatch, stopped, phase, skill_sub):
     context, combat, role = inverse_combat(phase, skill_sub)
@@ -176,7 +176,7 @@ def test_protection_begun_during_detection_prevents_late_input(phase, skill_sub,
 
 @pytest.mark.parametrize("phase,skill_sub", [
     ("special_press", ""), ("special_attack", ""),
-    ("skill", "cast"), ("skill", "cage"), ("skill", "finish"),
+    ("skill", "cast"), ("skill", "finish"),
 ])
 def test_inverse_protected_phase_blocks_direct_and_observation_reactions(phase, skill_sub):
     context, combat, role = inverse_combat(phase, skill_sub)

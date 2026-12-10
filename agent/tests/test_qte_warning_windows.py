@@ -1,6 +1,7 @@
 """QTE dispatch keeps shared warning/Stop boundaries and legal protected input."""
 
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from action.combat.core.provider import CombatCheck
 from action.combat.core.session import CombatTask
 from action.combat.core.team import TeamSnapshot
+from action.combat.roles import inverse_crown as module
 from action.combat.roles.aegis import Aegis
 from action.combat.roles.inverse_crown import InverseCrown
 from test_support.fakes import FakeContext, FakeJob, make_hit, make_miss
@@ -136,7 +138,7 @@ def test_next_helper_entry_after_stop_does_not_observe_or_dispatch(monkeypatch):
 
 @pytest.mark.parametrize("phase,skill_sub", [
     ("special_press", ""), ("special_attack", ""),
-    ("skill", "cast"), ("skill", "cage"), ("skill", "finish"),
+    ("skill", "cast"), ("skill", "finish"),
 ])
 def test_inverse_protection_skips_warning_but_keeps_legal_qte(monkeypatch, phase, skill_sub):
     fight = QteFight(monkeypatch, warning_at=(1, 2))
@@ -259,27 +261,45 @@ def test_aegis_second_helper_cannot_dispatch_after_stop(monkeypatch, boundary):
     assert fight.combat.frame is None
 
 
-@pytest.mark.parametrize("skill_sub,expected", [
-    ("cage", ["长按技能", "辅助机"]),
-    ("finish", ["辅助机"]),
-])
 @pytest.mark.parametrize("ready", [False, True])
-def test_inverse_actual_protected_skill_consumer_keeps_legal_qte(monkeypatch, skill_sub, expected, ready):
+def test_inverse_actual_protected_skill_consumer_keeps_legal_qte(monkeypatch, ready):
+    """收尾拍。囚笼不再是单独的子阶段：一样先 charge（不保护）再 cast、finish。"""
     fight = QteFight(monkeypatch, warning_at=(1, 2), qte_ready="B" if ready else None)
     fight.role.phase = "skill"
-    fight.role._skill_sub = skill_sub
+    fight.role._skill_sub = "finish"
     fight.role._skill_switch_after = True
     assert fight.combat.is_observation_protected()
 
     assert fight.role.do_perform() is None
 
-    assert fight.context.actions == expected
+    assert fight.context.actions == ["辅助机"]
     # 保护窗内共享预警零观测；就绪未确认不得盲点固定坐标（防误换人），
     # 就绪确认后允许且仅允许一次单点（ready-QTE 契约，f6dd8dad 起）。
     assert "warning" not in fight.counts
     assert len(fight.context.tasker.controller.clicks) == (1 if ready else 0)
     assert fight.role.phase == "switch" and fight.role._post_ult_qte_used
     assert fight.combat.frame is None
+
+
+def test_inverse_cast_holds_the_ultimate_without_touching_warning_or_qte(monkeypatch):
+    """蓄力拍：只按住大招；厄债条没读空就停在 cast，不点 QTE、不切人。"""
+    fight = QteFight(monkeypatch, warning_at=(1, 2), qte_ready="B")
+    fight.role.phase = "skill"
+    fight.role._skill_sub = "cast"
+    fight.role._skill_switch_after = True
+    hold = Mock(return_value=True)
+    monkeypatch.setattr(fight.action, "long_press_skill", hold)
+    monkeypatch.setattr(fight.action, "_get_image", Mock(return_value=b"img"))
+    monkeypatch.setattr(fight.role, "_debt_empty", lambda image: False)
+    assert fight.combat.is_observation_protected()
+
+    assert fight.role.do_perform() is None
+
+    hold.assert_called_once_with(module._ULT_HOLD_MS)
+    assert fight.context.actions == []  # 这一拍只有按住大招
+    assert "warning" not in fight.counts
+    assert len(fight.context.tasker.controller.clicks) == 0
+    assert fight.role.phase == "skill" and fight.role._skill_sub == "cast"
 
 
 def test_aegis_stalled_balls_do_not_dodge_after_qte_warning_stop(monkeypatch):

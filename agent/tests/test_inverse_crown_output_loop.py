@@ -96,28 +96,22 @@ def test_stop_during_burst_hold_does_not_advance(loop):
     context.run_action.assert_called_once()
 
 
-@pytest.mark.parametrize("rank,count,subphase", [
-    ("SS", 7, "charge"), ("SS", 8, "tap_cast"),
-    ("SSS", 11, "charge"), ("SSS", 12, "tap_cast"), ("SSS", 16, "tap_cast"),
-])
-def test_special_ball_branch_holds_attack_before_observing_cast_readiness(loop, rank, count, subphase):
+@pytest.mark.parametrize("rank", ["SS", "SSS"])
+def test_special_ball_branch_holds_attack_before_entering_the_skill_charge(loop, rank):
+    """特殊球后的长按普攻先做完再进大招阶段。
+
+    信号球数不再参与分派：特殊球外圈那道红环是深渊相倒计时，不是大招就绪信号（台账 §2.637）。
+    """
     _, _, role, _, counters = loop
     role.inverse_crown_profile = InverseCrownProfile(source="self", rank=rank)
     role.phase = "special_attack"
     role.action.long_press_attack = Mock(return_value=True)
 
-    def observe_after_hold():
-        role.action.long_press_attack.assert_called_once_with(module._CHARGED_SLASH_MS)
-        return count
-
-    counters.side_effect = observe_after_hold
-
     role.do_perform()
 
     role.action.long_press_attack.assert_called_once_with(module._CHARGED_SLASH_MS)
-    counters.assert_called_once_with()
-    role.action.attack.assert_not_called()
-    assert role.phase == "skill" and role._skill_sub == subphase
+    counters.assert_not_called()
+    assert role.phase == "skill" and role._skill_sub == "charge"
 
 
 @pytest.mark.parametrize("result", [False, None])
@@ -148,67 +142,49 @@ def test_stop_during_special_attack_hold_prevents_cast_observation(loop):
     counters.assert_not_called()
 
 
-def test_burst_slash_charged_attack_then_cage_long_press(loop):
-    context, _, role, _, _ = loop
+def test_burst_slash_charged_attack_then_skill_charge_also_in_cage(loop):
+    """囚笼不再走单独的「长按 2 s」分支：一样先等厄债条满，再长按大招到蓄力满。"""
+    context, combat, role, _, _ = loop
     context.node_data["选择角色程序"] = {"attach": {"cage": True}}
     role.phase = "burst_slash"
     long_attack = Mock()
-    long_skill = Mock()
     role.action.long_press_attack = long_attack
-    role.action.long_press_skill = long_skill
 
     role.do_perform()
 
     long_attack.assert_called_once_with(module._CHARGED_SLASH_MS)
-    assert role.phase == "skill" and role._skill_sub == "cage"
+    assert role.phase == "skill" and role._skill_sub == "charge"
+    assert not combat.is_observation_protected()
+    role.do_perform()
+    role.action.attack.assert_called_once()  # the bar is not full yet: ordinary attacks
+    assert "长按技能" not in context.actions
 
 
-def test_burst_slash_routes_ring_ready_to_tap_cast(loop):
-    context, _, role, _, _ = loop
+def test_burst_slash_enters_skill_charge_with_cast_ticks_reset(loop):
+    _, _, role, _, counters = loop
     role.phase = "burst_slash"
     role.action.long_press_attack = Mock()
+    counters.return_value = 16  # used to route into the removed tap-cast branch
 
     role.do_perform()
 
-    assert role.phase == "skill" and role._skill_sub == "tap_cast"
-    assert role._skill_cast_ticks == 0
+    assert role.phase == "skill" and role._skill_sub == "charge" and role._skill_cast_ticks == 0
+    counters.assert_not_called()
+    assert "逆冕特殊键" not in role.combat.context.actions
 
 
-def test_tap_cast_taps_until_counter_drops_below_ready(loop):
-    context, _, role, _, counters = loop
-    role.phase = "skill"
-    role._skill_sub = "tap_cast"
-    counters.side_effect = [5]
-
-    role.do_perform()
-
-    assert context.actions.count("逆冕特殊键") == 1
-    assert role._skill_sub == "finish"
-
-
-def test_tap_cast_caps_taps_at_budget(loop):
-    context, _, role, _, counters = loop
-    role.phase = "skill"
-    role._skill_sub = "tap_cast"
-    counters.return_value = 14
-
-    for _ in range(module._TAP_CAST_MAX):
-        role.do_perform()
-
-    assert context.actions.count("逆冕特殊键") == module._TAP_CAST_MAX
-    assert role._skill_sub == "finish"
-
-
-def test_tap_cast_stop_prevents_trailing_tap(loop):
-    context, _, role, _, counters = loop
-    role.phase = "skill"
-    role._skill_sub = "tap_cast"
-    context.tasker.stopping = True
+def test_cast_holds_the_ultimate_for_the_charged_release(loop):
+    """万劫：按住大招约 5.5 s（录屏两场按了约 3 s 和约 4.5 s），不是原先的 2 s。"""
+    context, _, role, _, _ = loop
+    context.recognition_map["检查逆冕能量即将满"] = make_hit()
+    role._enter_skill(switch_after=True)
+    role.do_perform()  # the charge tick observes readiness
+    role.action.long_press_skill = Mock(return_value=True)
 
     role.do_perform()
 
-    assert "逆冕特殊键" not in context.actions
-    assert role._skill_sub == "tap_cast"
+    role.action.long_press_skill.assert_called_once_with(module._ULT_HOLD_MS)
+    assert role.phase == "skill" and role._skill_sub == "cast"
 
 
 @pytest.mark.parametrize("rank,count", [("SS", 7), ("SSS", 11)])
@@ -223,20 +199,27 @@ def test_idle_below_ready_keeps_legacy_gates(loop, rank, count):
     assert "长按信号球" not in context.actions and "逆冕特殊键" not in context.actions
 
 
-def test_enter_skill_ring_ready_resets_cast_ticks(loop):
+def test_enter_skill_resets_cast_ticks(loop):
     _, _, role, _, _ = loop
     role._skill_cast_ticks = 9
 
-    role._enter_skill(switch_after=True, ring_ready=True)
+    role._enter_skill(switch_after=True)
 
-    assert role._skill_sub == "tap_cast" and role._skill_cast_ticks == 0
+    assert role._skill_sub == "charge" and role._skill_cast_ticks == 0
 
 
 @pytest.mark.parametrize("state", [
-    ("burst_hold", None), ("burst_slash", None), ("skill", "tap_cast"),
+    ("burst_hold", None), ("burst_slash", None), ("skill", "cast"), ("skill", "finish"),
 ])
 def test_new_states_keep_input_protection(loop, state):
     _, combat, role, _, _ = loop
     role.phase, role._skill_sub = state
 
     assert combat.is_observation_protected()
+
+
+def test_charge_tick_keeps_the_shared_warning_reaction_unprotected(loop):
+    _, combat, role, _, _ = loop
+    role.phase, role._skill_sub = "skill", "charge"
+
+    assert not combat.is_observation_protected()

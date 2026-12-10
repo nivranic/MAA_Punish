@@ -112,7 +112,7 @@ def test_stop_or_new_inverse_protection_cancels_remaining_inputs(monkeypatch, ki
 
 @pytest.mark.parametrize("phase,skill_sub", [
     ("special_press", ""), ("special_attack", ""),
-    ("skill", "cast"), ("skill", "cage"), ("skill", "finish"),
+    ("skill", "cast"), ("skill", "finish"),
 ])
 def test_existing_inverse_protection_prevents_capture_detection_and_input(monkeypatch, phase, skill_sub):
     fight = WaitingFight(monkeypatch, warning_at=(1, 2))
