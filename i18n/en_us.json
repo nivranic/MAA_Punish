@@ -777,5 +777,22 @@
     "option.逆冕开始方式.label": "Inverse Crown entry",
     "option.逆冕开始方式.description": "Taking over does not start or restart a battle. Preparation entry requires a visible Mission Start page, owned Inverse Crown, a single-target scene and a confirmed signature weapon for this battle. It is not ready yet.",
     "case.逆冕开始方式.takeover": "Take over current battle (default)",
-    "case.逆冕开始方式.preparation": "Start from preparation page"
+    "case.逆冕开始方式.preparation": "Start from preparation page",
+    "option.缓存组件信息.label": "Cache button layout",
+    "option.缓存组件信息.description": "Turn this on if you have moved the battle buttons; the tool locates them and offsets its recognition regions automatically, so you don't need to set them up again.",
+    "option.战斗换人.label": "Combat character switching",
+    "option.战斗换人.description": "When off, characters are not switched automatically during combat. Turn it off for solo teams or when you want to keep your main DPS on the field.",
+    "option.选择无分类队角色_武藏玖型.label": "Musashi IX character",
+    "option.选择无分类队角色_武藏玖型.description": "Pick a supported character",
+    "option.选择无分类队角色_不明构造体.label": "Unknown Construct character",
+    "option.选择无分类队角色_不明构造体.description": "Pick a supported character",
+    "option.选择无分类队角色_罗塞塔.label": "Rosetta character",
+    "option.选择无分类队角色_罗塞塔.description": "Pick a supported character",
+    "focus.10-11boss需要解密": "<span style=\"color:tomato\">The boss of 10-11 requires decryption — keep an eye on the following flow</span>",
+    "focus.09-9音游环节": "<span style=\"color:tomato\">Stage 9-9 has a special rhythm-game segment — keep an eye on the following flow</span>",
+    "focus.20-13需要人工介入": "<span style=\"color:tomato\">Stage 20-13 requires manual play — keep an eye on the following flow</span>",
+    "focus.20-13请手动完成": "<span style=\"color:tomato\">Stage 20-13 requires manual play — please take over and complete it now</span>",
+    "focus.30-17需要人工介入": "<span style=\"color:tomato\">Stage 30-17 requires manual play — keep an eye on the following flow</span>",
+    "focus.30-17请手动完成": "<span style=\"color:tomato\">Stage 30-17 requires manual play — please take over and complete it now</span>",
+    "focus.扫描角色": "Character cache is stale or missing, rescanning now. Please don't touch the game"
 }

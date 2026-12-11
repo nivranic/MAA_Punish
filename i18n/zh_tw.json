@@ -777,5 +777,22 @@
     "option.逆冕开始方式.label": "逆冕開始方式",
     "option.逆冕开始方式.description": "接管目前戰鬥不會開戰或重開。從準備頁開始僅支援已顯示「作戰開始」的頁面，需要本場自有逆冕、單體場景及已確認專武；目前仍未就緒。",
     "case.逆冕开始方式.takeover": "接管目前戰鬥（預設）",
-    "case.逆冕开始方式.preparation": "從作戰準備頁開始"
+    "case.逆冕开始方式.preparation": "從作戰準備頁開始",
+    "option.缓存组件信息.label": "緩存組件信息",
+    "option.缓存组件信息.description": "如果更改了按鈕位置可以打開,程序會自動定位並偏移組件識別區域，無需重新設置",
+    "option.战斗换人.label": "戰鬥換人",
+    "option.战斗换人.description": "關閉後戰鬥內不再自動切換角色；單人隊或想固定主 C 時建議關閉。",
+    "option.选择无分类队角色_武藏玖型.label": "選擇武藏玖型角色",
+    "option.选择无分类队角色_武藏玖型.description": "從已支持角色中選擇",
+    "option.选择无分类队角色_不明构造体.label": "選擇不明構造體角色",
+    "option.选择无分类队角色_不明构造体.description": "從已支持角色中選擇",
+    "option.选择无分类队角色_罗塞塔.label": "選擇羅塞塔角色",
+    "option.选择无分类队角色_罗塞塔.description": "從已支持角色中選擇",
+    "focus.10-11boss需要解密": "<span style=\"color:tomato\">10-11 的 Boss 需要解密，注意後續流程</span>",
+    "focus.09-9音游环节": "<span style=\"color:tomato\">9-9 本關有特殊音遊環節，注意後續流程</span>",
+    "focus.20-13需要人工介入": "<span style=\"color:tomato\">20-13 需要人工介入，注意後續流程</span>",
+    "focus.20-13请手动完成": "<span style=\"color:tomato\">20-13 需要人工操作，請立即手動完成本關</span>",
+    "focus.30-17需要人工介入": "<span style=\"color:tomato\">30-17 需要人工介入，注意後續流程</span>",
+    "focus.30-17请手动完成": "<span style=\"color:tomato\">30-17 需要人工操作，請立即手動完成本關</span>",
+    "focus.扫描角色": "緩存已過期或不存在,正在重新掃描角色,請勿操作遊戲"
 }
