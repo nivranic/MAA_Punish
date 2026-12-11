@@ -42,6 +42,7 @@ from action.combat.core.session import (
     CombatTask,
     emit_combat_outcome,
 )
+from action.combat.core.team import load_team_roster_from_context
 from action.combat.entry.inverse_crown_layout import require_inverse_crown_layout
 from action.combat.config.inverse_crown_profile import (
     InverseCrownProfile,
@@ -49,6 +50,64 @@ from action.combat.config.inverse_crown_profile import (
     InverseCrownUnavailable,
 )
 from logger_component import LoggerComponent
+
+_logger_component: LoggerComponent | None = None
+
+
+def _logger():
+    # Like the session, keep one component for the Agent lifetime.
+    global _logger_component
+    if _logger_component is None:
+        _logger_component = LoggerComponent(__name__)
+    return _logger_component.logger
+
+
+def auto_loop_profile(
+    context: Context, profile: InverseCrownProfile
+) -> InverseCrownProfile:
+    """逆冕在队里而这一场没有显式档案时，自动启用她在场的那套循环。
+
+    点普攻、看箭头环、按住球读厄债、放大招是逆冕唯一的角色脚本，战区、映射和别的带逆冕的队伍都走它，
+    大招收尾后把场交给下一位（轮切）。囚笼例外：用户自己的囚笼录屏是逆冕站场打到底，按站场启用。
+    原状态机只留给布局校验不过的场合（非触屏、八区没校准）；校验失败不算这一场失败，照原样返回。
+    """
+    if profile.enabled:
+        return profile
+    try:
+        roster = load_team_roster_from_context(context)
+    except Exception as exc:
+        _logger().info("逆冕新打法未启用: 色位读取失败 %s", type(exc).__name__)
+        return profile
+    if not roster or not any(cls == "InverseCrown" for cls in roster.values()):
+        return profile
+    profile, reason = loop_profile_on_calibrated_layout(context, profile)
+    if reason is not None:
+        _logger().info("逆冕新打法未启用: %s", reason)
+        return profile
+    _logger().info(
+        "逆冕新打法: 队里有逆冕，在场按循环打，%s",
+        "站场到战斗结束" if profile.scene == "single" else "大招后交给下一位",
+    )
+    return profile
+
+
+def loop_profile_on_calibrated_layout(
+    context: Context, profile: InverseCrownProfile
+) -> tuple[InverseCrownProfile, str | None]:
+    """布局校验通过就返回启用后的档案；不过时返回原档案和原因，不算这一场失败。
+
+    囚笼站场打到底，其余大招后交给下一位。入口按名单启用和进战后认出逆冕再启用（``CombatTask``）共用这一步。
+    """
+    try:
+        require_inverse_crown_layout(context)
+    except InverseCrownUnavailable as exc:
+        return profile, str(exc)
+    try:
+        cage_node = context.get_node_data("选择角色程序") or {}
+    except Exception:
+        cage_node = {}
+    cage = bool((cage_node.get("attach") or {}).get("cage", False))
+    return replace(profile, enabled=True, scene="single" if cage else "rotation"), None
 
 
 class CombatRunner(CustomAction):
@@ -71,6 +130,8 @@ class CombatRunner(CustomAction):
                 raise InverseCrownProfileError("preparation entry requires enabled profile")
             if profile.enabled:
                 require_inverse_crown_layout(context)
+            elif not r3_identity:
+                profile = auto_loop_profile(context, profile)
             attach = (node_data or {}).get("attach") or {}
             combat_check = CombatCheck(exit_nodes=attach.get("combat_exit_nodes", ()))
             combat_options = {"inverse_crown_profile": profile}

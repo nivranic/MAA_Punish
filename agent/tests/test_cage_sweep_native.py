@@ -1,6 +1,8 @@
 """Exercise Cage's production three-pass routing without a device.
 
-扫荡轮（三区低层有扫荡就扫）→ 首打轮（三区地狱各打一场）→ 重试轮（没打满的区再打，最多两次）。
+扫荡轮（三区低层有扫荡就扫）→ 首打轮（三区地狱各打一场）→ 重试轮（没过线的区重置后再打，最多两次）。
+地狱档 28 万是及格线（用户 2026-12-11）：过了线的区不重置、也不再打；有分数没过线的区先
+「重置挑战 → 重置本关」（返还该关耐力、记录清零）再打一场；没分数的区直接打。
 """
 
 from copy import deepcopy
@@ -27,6 +29,12 @@ ZONES = "ABC"
 NAV = ["[JumpBack]打开幻痛囚笼", "[JumpBack]打开挑战_幻痛囚笼", "[JumpBack]打开战斗", "[JumpBack]返回"]
 REWARDS = ["一键领取_囚笼", "关闭囚笼奖励界面", "[JumpBack]领取囚笼奖励", "[JumpBack]返回"]
 HELL_TARGET = 372000
+HELL_BAR = 280000
+RESET_EXIT = {
+    "A": ("A区退出", "囚笼_A区地狱_重试轮离区"),
+    "B": ("B区退出", "囚笼_B区地狱_重试轮离区"),
+    "C": ("C区退出", "囚笼_C区地狱_重试轮离区"),
+}
 HAND_OVER = {
     "囚笼_A区扫荡完毕": "检查B区",
     "囚笼_B区扫荡完毕": "检查C区",
@@ -42,6 +50,7 @@ FIRST_EXITS = tuple(f"{zone}区退出" for zone in ZONES)
 RETRY_EXITS = tuple(f"囚笼_{zone}区地狱_重试轮离区" for zone in ZONES)
 ATTEMPTS = tuple(f"囚笼_{zone}区地狱_第{index}次" for zone in ZONES for index in (1, 2, 3))
 STOPS = tuple(f"囚笼_{zone}区地狱_失败停止" for zone in ZONES)
+RESETS = tuple(f"囚笼_{zone}区地狱_重置_第{index}次" for zone in ZONES for index in (1, 2))
 
 
 @pytest.mark.parametrize("zone", ZONES)
@@ -69,21 +78,25 @@ def test_sweep_pass_only_sweeps_or_skips_lower_layers(zone):
 
 
 @pytest.mark.parametrize("zone", ZONES)
-def test_first_fight_pass_fights_hell_once_then_leaves_the_room(zone):
+def test_first_fight_pass_leaves_a_passed_room_and_gives_a_failed_one_at_most_two_fights(zone):
     branches = NODES[f"执行{zone}区_首打"]["next"]
     assert branches[:6] == NODES[f"执行{zone}区"]["next"][1:6] + ["[JumpBack]战斗结束"]
-    assert branches[-3:] == [f"[JumpBack]囚笼_{zone}区地狱_第1次", f"{zone}区退出", "挑战次数不足_弹窗"]
-    # 首打轮不重试：一个区打过一场就去下一个区，次数不够时先保证三区各打过一场。
+    assert branches[-4:] == [
+        f"[JumpBack]囚笼_{zone}区地狱_重置_第1次", f"[JumpBack]囚笼_{zone}区地狱_第1次",
+        f"{zone}区退出", "挑战次数不足_弹窗",
+    ]
+    # 首打轮每区最多两场：没分数先打一场，打完还没过线（或开场就带着没过线的记录）重置后再打一场。
     assert f"[JumpBack]囚笼_{zone}区地狱_第2次" not in branches
-    assert f"[JumpBack]囚笼_{zone}区地狱_第3次" not in branches
+    assert f"[JumpBack]囚笼_{zone}区地狱_重置_第2次" not in branches
     assert f"囚笼_{zone}区地狱_失败停止" not in branches
     assert "[JumpBack]战斗结束" not in NODES[f"执行{zone}区"]["next"]
 
 
 @pytest.mark.parametrize("zone", ZONES)
-def test_retry_pass_retries_at_most_twice_then_leaves_the_room(zone):
+def test_retry_pass_resets_at_most_once_more_then_leaves_the_room(zone):
     branches = NODES[f"执行{zone}区_重试"]["next"]
-    assert branches[-5:] == [
+    assert branches[-6:] == [
+        f"[JumpBack]囚笼_{zone}区地狱_重置_第2次",
         f"[JumpBack]囚笼_{zone}区地狱_第2次",
         f"[JumpBack]囚笼_{zone}区地狱_第3次",
         f"囚笼_{zone}区地狱_失败停止",
@@ -91,6 +104,7 @@ def test_retry_pass_retries_at_most_twice_then_leaves_the_room(zone):
         "挑战次数不足_弹窗",
     ]
     assert f"[JumpBack]囚笼_{zone}区地狱_第1次" not in branches
+    assert f"[JumpBack]囚笼_{zone}区地狱_重置_第1次" not in branches
     attempts = [f"囚笼_{zone}区地狱_第{index}次" for index in (2, 3)]
     assert all(NODES[name.replace("[JumpBack]", "")]["max_hit"] == 1 for name in attempts)
     stop = NODES[f"囚笼_{zone}区地狱_失败停止"]
@@ -111,10 +125,12 @@ def test_each_pass_exit_hands_over_to_the_next_pass_entry(name, entry):
     assert "action" not in node
 
 
-def test_last_retry_exit_claims_rewards_and_returns_to_the_main_menu():
+def test_last_retry_exit_marks_the_day_claims_rewards_and_returns_to_the_main_menu():
     node = NODES["囚笼_C区地狱_重试轮离区"]
     assert node["recognition"]["param"]["all_of"] == ["作战准备", "检查是否是最终难度"]
-    assert node["next"] == [*REWARDS, "返回主菜单"]
+    # 三区都处理完是任务的正常收尾：落账、领奖、回主菜单。旧流程几乎总以耐力不足收尾，落账在那条路上；
+    # 过线的关不再开打之后自然收尾成了常态，不落账的话同一个游戏日会再跑一遍、每区又多两次重置。
+    assert node["next"] == ["日常完成_幻痛囚笼_3"]
 
 
 @pytest.mark.parametrize("zone", ZONES)
@@ -132,12 +148,14 @@ def test_pass_entries_share_the_area_card_and_the_click_of_the_sweep_pass(zone, 
 
 
 @pytest.mark.parametrize("name", ATTEMPTS + STOPS + ("没打满",))
-def test_hell_attempt_opens_on_a_zero_or_unfinished_hell_score(name):
+def test_hell_attempt_opens_only_on_a_zero_hell_score(name):
     param = NODES[name]["recognition"]["param"]
     assert param["all_of"] == ["作战准备", "囚笼_地狱待打"] and param["box_index"] == 0
-    # 打输会留下部分分：没到目标也要能再开打；零分沿用原识别，目标值随区域变化。
+    # 有分数的区（打输留下的部分分也算）不再直接开打：那要耐力，0/3 时整条任务会停在第一区，
+    # 后面的区轮不到（2026-12-10 真机 c12）。它走重置分支，耐力返还后再打。
+    # 零分有两种画面：没有分数字段，或重置后的「讨伐值0/372000」。
     assert NODES["囚笼_地狱待打"]["recognition"] == {
-        "type": "Or", "param": {"any_of": ["是最终难度但是没有分数", "囚笼_地狱未满分"]}
+        "type": "Or", "param": {"any_of": ["是最终难度但是没有分数", "囚笼_地狱零分"]}
     }
 
 
@@ -161,20 +179,91 @@ def test_composite_lists_only_reference_nodes_by_name():
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("讨伐值0/372000", True),
-        ("讨伐值41345/372000", True),
-        ("讨伐值232178/372000", True),
+        ("讨伐值85366/372000", True),
+        ("讨伐值276814/372000", True),
+        ("讨伐值280000/372000", True),
+        ("讨伐值 280000 / 372000", True),
         ("讨伐值41345/212500", True),
+        ("讨伐值280001/372000", False),
+        ("讨伐值283626/372000", False),
+        ("讨伐值306139/372000", False),
         ("讨伐值372000/372000", False),
-        ("讨伐值 372000/ 372000", False),
         ("讨伐值212500/212500", False),
-        ("讨伐值372000/3720000", False),
+        ("讨伐值0/372000", False),
         ("讨伐值0/186000", False),
-        ("讨伐值57157/93000", False),
+        ("讨伐值67404/93000", False),
+        ("讨伐值0/3720000", False),
+        ("讨伐值1283626/372000", False),
     ],
 )
-def test_unfinished_hell_score_means_below_the_target(text, expected):
-    assert bool(re.search(NODES["囚笼_地狱未满分"]["recognition"]["param"]["expected"], text)) is expected
+def test_hell_score_below_the_bar_means_a_positive_record_up_to_280000(text, expected):
+    assert bool(re.search(NODES["囚笼_地狱未过线"]["recognition"]["param"]["expected"], text)) is expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("讨伐值0/372000", True),
+        ("讨伐值 0 / 372000", True),
+        ("讨伐值0/212500", True),
+        ("讨伐值10/372000", False),
+        ("讨伐值0/186000", False),
+        ("讨伐值0/3720000", False),
+    ],
+)
+def test_zero_hell_score_names_the_cleared_record(text, expected):
+    assert bool(re.search(NODES["囚笼_地狱零分"]["recognition"]["param"]["expected"], text)) is expected
+
+
+@pytest.mark.parametrize("zone", ZONES)
+@pytest.mark.parametrize("index", (1, 2))
+def test_reset_gate_needs_a_failed_record_and_a_readable_reset_button(zone, index):
+    name = f"囚笼_{zone}区地狱_重置_第{index}次"
+    node = NODES[name]
+    assert node["recognition"]["param"]["all_of"] == [
+        "作战准备", "检查是否是最终难度", "囚笼_地狱未过线", "囚笼_重置挑战",
+    ]
+    # 每轮一次，整条任务每区最多两次。按钮文字同时在闸门里，并且按整行匹配：冷却中按钮变灰、OCR 照样读得到
+    # 「重置挑战 00:59」（2026-12-11 真帧），子串匹配会在冷却里命中、点不动、超时后把任务收掉；
+    # 繁中／日／英界面读不到这几个字同理。闸门不成立就落到后面的离区节点。
+    assert node["max_hit"] == 1 and node["next"] == ["囚笼_重置挑战"]
+    assert node["on_error"] == [RESET_EXIT[zone][index - 1]]
+    assert node["focus"]["Node.Recognition.Succeeded"] == f"$focus.{name}"
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "expected"),
+    [
+        ("囚笼_重置挑战", "重置挑战", True),
+        ("囚笼_重置挑战", "重置挑战 00:59", False),
+        ("囚笼_重置挑战", "重置挑战 00:56", False),
+        ("囚笼_重置挑战_重试", "重置挑战 00:59", False),
+        ("囚笼_重置本关", "重置本关", True),
+        ("囚笼_重置本关", "重置本关 00:59", False),
+    ],
+)
+def test_reset_buttons_match_the_whole_line_so_a_cooling_button_is_left_alone(name, text, expected):
+    assert bool(re.search(NODES[name]["recognition"]["param"]["expected"], text)) is expected
+
+
+def test_reset_buttons_are_read_before_they_are_clicked():
+    first, retry, confirm = (NODES[name] for name in ("囚笼_重置挑战", "囚笼_重置挑战_重试", "囚笼_重置本关"))
+    for node in (first, retry, confirm):
+        assert node["recognition"]["type"] == "OCR"
+        assert node["recognition"]["param"]["expected"].startswith("^") and node["action"] == {"type": "Click"}
+    assert retry["recognition"] == first["recognition"]
+    assert first["next"] == retry["next"] == ["囚笼_重置本关"]
+    # 面板没弹出来（点击被吞）时回到关卡页再点一次；再不行就按次数不足的路线收尾，不原地循环。
+    assert first["on_error"] == ["囚笼_重置挑战_重试"]
+    assert retry["on_error"] == ["日常完成_幻痛囚笼_3"]
+    # 「重置本关」没有二次确认：点下去记录清零、耐力返还，接着按零分的路线开打。
+    assert confirm["next"] == ["没打满"]
+    for zone in ZONES:
+        # 三区的重置闸门只挂在首打轮与重试轮，各一次；扫荡轮不碰地狱档的记录。
+        sweep = NODES[f"执行{zone}区"]["next"]
+        assert not any("地狱_重置" in name for name in sweep)
+        assert NODES[f"执行{zone}区_首打"]["next"].count(f"[JumpBack]囚笼_{zone}区地狱_重置_第1次") == 1
+        assert NODES[f"执行{zone}区_重试"]["next"].count(f"[JumpBack]囚笼_{zone}区地狱_重置_第2次") == 1
 
 
 def test_exhausted_count_popup_finishes_the_task_without_stopping_the_chain():
@@ -291,12 +380,13 @@ ALL_LOW = tuple((zone, layer) for zone in ZONES for layer in (0, 1))
 FULL_PASSES = (*SWEEP_EXITS, *FIRST_EXITS, *RETRY_EXITS)
 
 
-def test_native_three_passes_sweep_everywhere_first_then_fight_each_hell_once_then_retry(tmp_path):
+def test_native_three_passes_sweep_everywhere_first_then_fight_reset_and_retry_below_the_bar(tmp_path):
     run_native_cage(
         tmp_path, sweepable=ALL_LOW, quota=6, counts=9,
         results={"A": [True], "B": [False, True], "C": [False, False, True]},
         expect_sweeps=[(zone, layer) for zone in ZONES for layer in (0, 1)],
-        expect_fights=["A", "B", "C", "B", "C", "C"],
+        expect_fights=["A", "B", "B", "C", "C", "C"],
+        expect_resets=[("B", 1), ("C", 1), ("C", 2)],
         expect_exits=FULL_PASSES,
         expect_scores={zone: (100, 100, HELL_TARGET) for zone in ZONES},
     )
@@ -322,22 +412,26 @@ def test_native_three_rooms_share_the_sweep_quota(tmp_path):
     )
 
 
-def test_native_hell_lost_three_times_stops_that_room_and_the_others_still_get_their_retries(tmp_path):
+def test_native_a_room_that_never_passes_the_bar_is_reset_twice_and_the_others_still_get_their_turns(tmp_path):
     run_native_cage(
         tmp_path, counts=9,
         results={"A": [False, False, False], "B": [False, True], "C": [True]},
-        expect_skips=list(ALL_LOW), expect_fights=["A", "B", "C", "A", "A", "B"], expect_exits=FULL_PASSES,
-        expect_stops=["囚笼_A区地狱_失败停止"],
+        expect_skips=list(ALL_LOW), expect_fights=["A", "A", "B", "B", "C", "A"],
+        expect_resets=[("A", 1), ("B", 1), ("A", 2)],
+        expect_exits=FULL_PASSES,
         expect_scores={"A": (0, 0, 41345), "B": (0, 0, HELL_TARGET), "C": (0, 0, HELL_TARGET)},
     )
 
 
-def test_native_count_running_out_during_retries_ends_with_the_popup_and_the_reward_claim(tmp_path):
+def test_native_count_running_out_ends_with_the_popup_and_the_reward_claim(tmp_path):
+    # 重置返还的是耐力，不是这里的「挑战次数」：B 区重置完开打被弹窗拒绝，照旧领奖收尾。
+    # 记录在重置那一步已经清零，被拒的那一场补不回来——所以入口处的 0/3 守卫要先于任何重置。
     run_native_cage(
         tmp_path, counts=3, results={zone: [False] for zone in ZONES},
-        expect_skips=list(ALL_LOW), expect_fights=["A", "B", "C"], expect_exits=(*SWEEP_EXITS, *FIRST_EXITS),
-        expect_marked=True, expect_refused=[("fight", "A")],
-        expect_scores={zone: (0, 0, 41345) for zone in ZONES},
+        expect_skips=list(ALL_LOW), expect_fights=["A", "A", "B"], expect_resets=[("A", 1), ("B", 1)],
+        expect_exits=(*SWEEP_EXITS, FIRST_EXITS[0]),
+        expect_marked=True, expect_refused=[("fight", "B")],
+        expect_scores={"A": (0, 0, 41345), "B": (0, 0, 0), "C": (0, 0, 0)},
     )
 
 
@@ -358,11 +452,43 @@ def test_native_rooms_remember_the_hell_page_but_the_sweep_pass_still_starts_fro
     )
 
 
+# 2026-12-11 真机开局：三关地狱档 283626／306139／276814，队伍耐力 0/3。只有没过线的 C 区该动。
+RECORDS_1211 = {"A": 283626, "B": 306139, "C": 276814}
+
+
+def test_native_passed_rooms_are_left_alone_and_the_failed_one_is_reset_before_each_fight(tmp_path):
+    run_native_cage(
+        tmp_path, scores0=RECORDS_1211, stamina=0, results={"C": [False, False]},
+        expect_skips=list(ALL_LOW), expect_fights=["C", "C"], expect_resets=[("C", 1), ("C", 2)],
+        expect_exits=FULL_PASSES,
+        expect_scores={"A": (0, 0, 283626), "B": (0, 0, 306139), "C": (0, 0, 41345)},
+    )
+
+
+def test_native_one_reset_can_pass_the_bar_and_the_room_is_then_left_alone(tmp_path):
+    run_native_cage(
+        tmp_path, scores0=RECORDS_1211, stamina=0, results={"C": [True]},
+        expect_skips=list(ALL_LOW), expect_fights=["C"], expect_resets=[("C", 1)],
+        expect_exits=FULL_PASSES,
+        expect_scores={"A": (0, 0, 283626), "B": (0, 0, 306139), "C": (0, 0, HELL_TARGET)},
+    )
+
+
+def test_native_a_room_without_a_record_is_never_reset_even_with_no_stamina(tmp_path):
+    run_native_cage(
+        tmp_path, stamina=0,
+        expect_skips=list(ALL_LOW), expect_fights=[], expect_resets=[], expect_exits=SWEEP_EXITS,
+        expect_refused=[("fight", "A")], expect_marked=True,
+        expect_scores={zone: (0, 0, 0) for zone in ZONES},
+    )
+
+
 LEAVES = (
     "作战准备", "不是最终难度", "检查是否是最终难度", "检查是否存在分数", "没有分数",
     "囚笼_骑士层入口", "囚笼_混沌层入口", "囚笼_地狱层入口",
     "囚笼_骑士已有分数", "囚笼_混沌已有分数", "囚笼_低层无分数",
-    "囚笼_骑士无分数", "囚笼_混沌无分数", "囚笼_地狱未满分",
+    "囚笼_骑士无分数", "囚笼_混沌无分数", "囚笼_地狱未过线", "囚笼_地狱零分",
+    "囚笼_重置挑战", "囚笼_重置挑战_重试", "囚笼_重置本关",
     "囚笼_自动作战文字", "囚笼_扫荡可用次数", "囚笼_自动战斗标题",
     "囚笼_执行扫荡文字", "囚笼_扫荡历史分数", "囚笼_扫荡确认次数", "囚笼_手动作战文字",
     "囚笼作战程序", "检查主界面2", "战斗结束", "挑战次数不足_弹窗",
@@ -376,7 +502,8 @@ NEVER = (
 )
 ACTED = (
     "囚笼_骑士完成切混沌", "囚笼_混沌完成切地狱", "囚笼_自动作战", "囚笼_确认扫荡",
-    "囚笼_骑士无扫荡跳过", "囚笼_混沌无扫荡跳过", *ATTEMPTS, "没打满", "囚笼作战程序",
+    "囚笼_骑士无扫荡跳过", "囚笼_混沌无扫荡跳过", *ATTEMPTS, *RESETS, "没打满", "囚笼作战程序",
+    "囚笼_重置挑战", "囚笼_重置本关",
     *(f"囚笼_{zone}区从骑士检查" for zone in ZONES),
     *(f"执行{zone}区{suffix}" for zone in ZONES for suffix in ("", "_首打", "_重试")),
     *FULL_PASSES, *STOPS, "战斗结束", "挑战次数不足_弹窗", "日常完成_幻痛囚笼_3",
@@ -386,25 +513,27 @@ ACTED = (
 
 def run_native_cage(
     tmp_path, *,
-    sweepable=(), quota=6, counts=3, entry0=2, results=None,
-    expect_sweeps=(), expect_fights=(), expect_skips=(), expect_exits=(), expect_stops=(),
-    expect_scores=None, expect_marked=False, expect_refused=(), expect_knight_checks=ZONES,
+    sweepable=(), quota=6, counts=3, entry0=2, results=None, scores0=None, stamina=None,
+    expect_sweeps=(), expect_fights=(), expect_skips=(), expect_exits=(), expect_stops=(), expect_resets=(),
+    expect_scores=None, expect_marked=True, expect_refused=(), expect_knight_checks=ZONES,
 ):
     """内存页状态机：总览页 ↔ 区内三层页，外加扫荡弹窗、编队页、结算页、次数不足弹窗与领奖面板。
 
     sweepable=哪些 (区, 层) 有「自动作战」；quota=自动作战剩余；counts=挑战次数，实打每场扣 1，
     为 0 时开打与扫荡都被弹窗拒绝；results=各区逐场结果，True=打满、False=留下部分分。
+    scores0=开局时各区地狱档的记录；stamina=队伍耐力（给了才管）：实打每场扣 1，重置本关返还 1，
+    为 0 时开打同样被拒（真机上是编队页的「耐力：0/3」，与次数不足弹窗走同一条收尾）。
     """
     sweepable = frozenset(sweepable)
     results = {zone: list(rows) for zone, rows in (results or {}).items()}
     state = {
         "page": "overview", "zone": None, "layer": None, "claimable": True,
         "memory": {zone: entry0 for zone in ZONES},
-        "scores": {zone: [0, 0, 0] for zone in ZONES},
-        "quota": quota, "counts": counts, "polls": 0,
+        "scores": {zone: [0, 0, (scores0 or {}).get(zone, 0)] for zone in ZONES},
+        "quota": quota, "counts": counts, "stamina": stamina, "pending": None, "polls": 0,
     }
     log = []   # (动作节点, 区, 层) 按发生顺序
-    sweeps, fights, skips, exits, stops, refused, knight_checks, errors = [], [], [], [], [], [], [], []
+    sweeps, fights, skips, exits, stops, resets, refused, knight_checks, errors = [], [], [], [], [], [], [], [], []
 
     def set_layer(layer):
         state["layer"] = layer
@@ -438,7 +567,12 @@ def run_native_cage(
                     "囚笼_低层无分数": room and layer < 2 and score[layer] == 0,
                     "囚笼_骑士无分数": room and layer == 0 and score[0] == 0,
                     "囚笼_混沌无分数": room and layer == 1 and score[1] == 0,
-                    "囚笼_地狱未满分": room and layer == 2 and score[2] < HELL_TARGET,
+                    "囚笼_地狱未过线": room and layer == 2 and 0 < score[2] <= HELL_BAR,
+                    "囚笼_地狱零分": room and layer == 2 and score[2] == 0,
+                    # 「重置挑战」只在关卡页的地狱档读得到；重置后面板还开着时关卡页的按钮不算。
+                    "囚笼_重置挑战": page == "room" and layer == 2 and 0 < score[2] <= HELL_BAR,
+                    "囚笼_重置挑战_重试": page == "room" and layer == 2 and 0 < score[2] <= HELL_BAR,
+                    "囚笼_重置本关": page == "reset",
                     "囚笼_自动作战文字": room and layer < 2 and (zone, layer) in sweepable,
                     "囚笼_扫荡可用次数": room and state["quota"] > 0,
                     "囚笼_自动战斗标题": page == "modal",
@@ -506,17 +640,32 @@ def run_native_cage(
                         sweeps.append((zone, layer))
                         state["page"] = "room"
                 elif name in ATTEMPTS:
-                    assert page == "room" and layer == 2 and score[2] < HELL_TARGET
+                    assert page == "room" and layer == 2 and score[2] == 0, (name, score)
                 elif name == "没打满":
-                    assert page == "room" and layer == 2 and score[2] < HELL_TARGET, "骑士/混沌不得实战"
+                    assert page == "room" and layer == 2 and score[2] == 0, (name, page, score)
                     state["page"] = "team"
+                elif name in RESETS:
+                    assert page == "room" and layer == 2 and 0 < score[2] <= HELL_BAR, (name, page, score)
+                    state["pending"] = name
+                elif name == "囚笼_重置挑战":
+                    assert page == "room" and layer == 2 and state["pending"], (name, page)
+                    state["page"] = "reset"
+                elif name == "囚笼_重置本关":
+                    assert page == "reset" and state["pending"], (name, page)
+                    resets.append((zone, int(state["pending"][-2])))
+                    state["scores"][zone][2] = 0
+                    if state["stamina"] is not None:
+                        state["stamina"] += 1
+                    state.update(pending=None, page="room")
                 elif name == "囚笼作战程序":
                     assert page == "team" and layer == 2
-                    if state["counts"] <= 0:
+                    if state["counts"] <= 0 or (state["stamina"] is not None and state["stamina"] <= 0):
                         state["page"] = "popup"
                         refused.append(("fight", zone))
                     else:
                         state["counts"] -= 1
+                        if state["stamina"] is not None:
+                            state["stamina"] -= 1
                         fights.append(zone)
                         rows = results.get(zone) or []
                         outcome = rows.pop(0) if rows else False
@@ -529,7 +678,8 @@ def run_native_cage(
                     assert page == "popup"
                     state["page"] = "room"
                 elif name == "日常完成_幻痛囚笼_3":
-                    assert page == "room" and refused, "只有次数不足弹窗之后才记完成"
+                    # 落账只在地狱页：次数不足弹窗之后，或三区都处理完的最后一个离区节点。
+                    assert page == "room", (name, page)
                 elif name == "返回":
                     assert page == "room"
                     state["page"] = "overview"
@@ -546,7 +696,7 @@ def run_native_cage(
                 elif name in FULL_PASSES + STOPS:
                     assert page == "room" and layer == 2, (name, page, layer)
                     if name in STOPS:
-                        assert score[2] < HELL_TARGET
+                        assert score[2] == 0, (name, score)
                         stops.append(name)
                     else:
                         exits.append(name)
@@ -595,6 +745,7 @@ def run_native_cage(
         assert skips == list(expect_skips), names
         assert exits == list(expect_exits), names
         assert stops == list(expect_stops), names
+        assert resets == list(expect_resets), names
         assert refused == list(expect_refused), names
         assert knight_checks == list(expect_knight_checks), names
         assert state["scores"] == {zone: list(rows) for zone, rows in (expect_scores or {zone: (0, 0, 0) for zone in ZONES}).items()}
@@ -603,19 +754,21 @@ def run_native_cage(
         for name in ("任务失败优雅退出", "停止任务"):
             assert name not in names
         for zone in ZONES:
-            # 按次通行：第 N 次开打（含被弹窗拒绝的那次）才用到第 N 个节点，没轮到的不出现。
+            # 每场（含被弹窗拒绝的那次）要么由零分的「第 N 次」开，要么由重置闸门开；两种通行节点各按次序用到。
             opened = fights.count(zone) + refused.count(("fight", zone))
             fought = [index for index in (1, 2, 3) if f"囚笼_{zone}区地狱_第{index}次" in names]
-            assert fought == list(range(1, opened + 1)), zone
+            reset = [index for index in (1, 2) if f"囚笼_{zone}区地狱_重置_第{index}次" in names]
+            assert opened == len(fought) + len(reset), zone
+            assert reset == list(range(1, len(reset) + 1)), zone
         # 扫荡全部排在第一场之前；哪个区的重试都排在三区首打之后。
         order = {name: index for index, name in enumerate(names)}
         if sweeps and fights:
             assert max(key for key, name in enumerate(names) if name == "囚笼_确认扫荡") < order["囚笼作战程序"]
         if "C区退出" in order:
             for zone in ZONES:
-                retry = f"囚笼_{zone}区地狱_第2次"
-                if retry in order:
-                    assert order[retry] > order["C区退出"], zone
+                for retry in (f"囚笼_{zone}区地狱_第2次", f"囚笼_{zone}区地狱_重置_第2次"):
+                    if retry in order:
+                        assert order[retry] > order["C区退出"], zone
         return names
     finally:
         stop_and_wait_idle(tasker)

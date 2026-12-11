@@ -350,12 +350,14 @@ class BaseCombatCheck(ABC):
         """识别进战时的队伍与当前色位。"""
         return None
 
-    def detect_qte_colors(self, context: Context, combat: CombatTask) -> list[str]:
-        """当前 QTE 换人区可见且有色位配置的色位（不含 current）。"""
+    def detect_qte_colors(
+        self, context: Context, combat: CombatTask, colors: list[str] | None = None,
+    ) -> list[str]:
+        """当前 QTE 换人区可见且有色位配置的色位（不含 current）。``colors``：只看这些色位。"""
         if combat.team is None or combat.team.is_solo():
             return []
         image = self._get_frame(context, combat)
-        visible = set(detect_visible_team_colors(context, image))
+        visible = set(detect_visible_team_colors(context, image, colors))
         filled = set(combat.team.filled_colors())
         cur = combat.team.current.upper()
         return [

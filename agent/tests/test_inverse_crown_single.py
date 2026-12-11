@@ -191,48 +191,109 @@ def test_arrow_ring_reader_counts_the_lit_angles():
 
 
 def test_the_ball_is_not_held_while_the_arrow_ring_is_open(monkeypatch):
-    """按球之前先看球键的箭头环（刃意进度）：没合拢这一拍直接补普攻、不按球；合拢的那一拍才按住。
+    """按球之前先看球键的箭头环（刃意进度）：没合拢这一拍就接着点普攻，点到上限还不合拢也不按球；合拢才按住。
 
     2026-12-11 囚笼 A／B 区：大招之后环是空的，脚本在没合拢的环上按了 8 次，厄债一格没涨，每次白按 4 秒多。
     进场时环是合拢的，开场普攻照做（一键连三消要信号球）。合拢只认读满 72：同一天 c19 A 区读到 71/72 就按，
     厄债 4.5 秒没涨（环的右下还缺两个箭头）。
+    同一天 c21 C 区第二场：一拍八下、拍与拍之间隔着主循环的 2–4 秒，大招松手到下一次按球 28 秒。现在环没合拢
+    就在这一拍里接着点，每换一帧读一次环。
     """
     role, combat, context, controller, clock = setup_role(monkeypatch)
     intervals = _record_holds(monkeypatch, controller, clock)
     infos = []
     monkeypatch.setattr(role.action.logger, "info", lambda fmt, *args: infos.append(fmt % args))
-    observations(monkeypatch, role, [{}] * 8)
-    opening, settle = _taps(module._SINGLE_OPENING_ATTACK_TAPS), _taps(module._SINGLE_SETTLE_ATTACK_TAPS)
+    observations(monkeypatch, role, [{}] * 40)
+    opening = _taps(module._SINGLE_OPENING_ATTACK_TAPS)
+    mash = _taps(module._SINGLE_MASH_FRAMES * module._SINGLE_TAPS_PER_FRAME)
 
     controller.image = _debt_frame(0)
     role.do_perform()  # opening attack taps
     assert _downs(controller) == opening and role._single_stage == "ball"
 
     controller.image = _debt_frame(0, ring=40 / 72)
-    role.do_perform()  # the ball stage with the ring 40/72 open: the settle taps go out in this same tick
-    assert _downs(controller) == opening + settle and role._single_stage == "ball"
-    controller.image = _debt_frame(0, ring=0.75)
-    role.do_perform()  # still open: taps again, still no ball hold
-    assert _downs(controller) == opening + settle + settle
+    role.do_perform()  # the ring stays 40/72 on every frame of this tick: taps up to the cap, no ball hold
+    assert _downs(controller) == opening + mash and role._single_stage == "ball"
 
     ready = module._BALL_KEY_RING_READY_LIT
     assert ready == module._BALL_KEY_RING_BINS  # only a ring that reads complete counts
     controller.image = _debt_frame(0, ring=(ready - 1) / 72)
-    role.do_perform()  # one bin short: taps again (c19 A zone held on 71/72 and gained nothing for 4.5 s)
-    assert _downs(controller) == opening + settle + settle + settle
+    role.do_perform()  # one bin short on every frame: taps up to the cap again (c19 A zone held on 71/72 for nothing)
+    assert _downs(controller) == opening + mash + mash and role._single_stage == "ball"
 
     controller.image = _debt_frame(0, ring=ready / 72)
     role.do_perform()  # at the threshold: held until the bar stalls (real closed rings read 72)
-    assert _downs(controller) == opening + settle + settle + settle + [BALL] and role._single_stage == "settle"
+    assert _downs(controller) == opening + mash + mash + [BALL] and role._single_stage == "settle"
     assert [line for line in infos if line.startswith("inverse_crown_single ball_wait ring=")] == [
         "inverse_crown_single ball_wait ring=40/72",
-        "inverse_crown_single ball_wait ring=54/72",
         f"inverse_crown_single ball_wait ring={ready - 1}/72",
+    ]
+    readings = module._SINGLE_MASH_FRAMES - 1  # one reading per new frame; the tick's own frame was read before
+    assert [line for line in infos if line.startswith("inverse_crown_single mash ")] == [
+        f"inverse_crown_single mash closed=False rings={'>'.join(['40'] * readings)}",
+        f"inverse_crown_single mash closed=False rings={'>'.join([str(ready - 1)] * readings)}",
     ]
     holds = [line for line in infos if "ball_hold seconds=" in line]
     assert len(holds) == 1 and holds[0].endswith(f"ring={ready}/72"), infos
     assert all(len(interval) == 2 for interval in intervals) and not combat.input_scope.blocked
     assert context.actions == []
+
+
+def test_the_mash_stops_when_the_ring_closes_and_the_ball_is_held_in_the_same_tick(monkeypatch):
+    """环在连点途中合拢：这一帧不再点普攻，截一帧重读之后同一拍就按球，不回主循环等下一拍（一拍 2–4 秒）。"""
+    role, combat, context, controller, clock = setup_role(monkeypatch)
+    intervals = _record_holds(monkeypatch, controller, clock)
+    infos = []
+    monkeypatch.setattr(role.action.logger, "info", lambda fmt, *args: infos.append(fmt % args))
+    observations(monkeypatch, role, [{}] * 12)
+    captures = {"n": 0}
+    screencap = controller.post_screencap
+
+    def closing():
+        # 第 4 次截图起环合拢：正好落在连点换帧的那一次截图上。
+        captures["n"] += 1
+        if captures["n"] == 4:
+            controller.image = _debt_frame(0)
+        return screencap()
+
+    monkeypatch.setattr(controller, "post_screencap", closing)
+    controller.image = _debt_frame(0, ring=0.0)
+
+    role.do_perform()  # opening attack taps
+    role.do_perform()  # ball: ring open → two frames of taps, the third frame reads closed → hold right here
+
+    taps = module._SINGLE_OPENING_ATTACK_TAPS + 2 * module._SINGLE_TAPS_PER_FRAME
+    assert _downs(controller) == _taps(taps) + [BALL] and role._single_stage == "settle"
+    assert "inverse_crown_single ball_hold_chained=true" in infos, infos
+    assert "inverse_crown_single mash closed=True rings=0>72" in infos, infos
+    assert len(intervals) == taps + 1 and intervals[-1][1] - intervals[-1][0] >= module._SINGLE_BALL_STALL_SECONDS
+    assert combat.input_scope.owned_contact is None and not combat.input_scope.blocked
+
+
+def test_the_chained_ball_hold_is_skipped_when_the_ultimate_is_already_ready(monkeypatch):
+    """重读的那一帧大招键已经亮了：不按球，把这一拍让给主循环，下一拍先放大招。"""
+    role, combat, context, controller, clock = setup_role(monkeypatch)
+    infos = []
+    monkeypatch.setattr(role.action.logger, "info", lambda fmt, *args: infos.append(fmt % args))
+    observations(monkeypatch, role, [{}, {}, dict(ultimate_ready=YES)])
+    captures = {"n": 0}
+    screencap = controller.post_screencap
+
+    def closing():
+        captures["n"] += 1
+        if captures["n"] == 4:
+            controller.image = _debt_frame(0)
+        return screencap()
+
+    monkeypatch.setattr(controller, "post_screencap", closing)
+    controller.image = _debt_frame(0, ring=0.0)
+
+    role.do_perform()  # opening attack taps
+    role.do_perform()  # mash until the ring closes; the re-read frame says the ultimate is ready
+
+    taps = module._SINGLE_OPENING_ATTACK_TAPS + 2 * module._SINGLE_TAPS_PER_FRAME
+    assert _downs(controller) == _taps(taps) and role._single_stage == "ball"
+    assert "inverse_crown_single ball_hold_chained=true" not in infos, infos
 
 
 def test_one_key_chain_is_held_until_the_bar_reads_full_then_the_ultimate_follows(monkeypatch):
@@ -530,9 +591,11 @@ def test_public_single_rebuilds_after_two_observed_consumptions(monkeypatch):
     for phase in expected_phases:
         role.do_perform()
         assert role.phase == phase and combat.input_scope.owned_contact is None
-    opening, skill = _taps(module._SINGLE_OPENING_ATTACK_TAPS), ("down", 1000, 650)
-    assert [p for p in controller.posts if isinstance(p, tuple)] == opening + [skill] + opening + [skill] + opening
-    assert controller.posts.count("up") == 3 * len(opening) + 2 and not context.actions
+    opening, skill, ball = _taps(module._SINGLE_OPENING_ATTACK_TAPS), ("down", 1000, 650), BALL
+    # 大招收尾之后不再先点开场那几下（2026-12-11，用户：接着点普攻就行）：下一拍直接看环，
+    # 这一帧的环读作合拢，所以直接按球。
+    assert _downs(controller) == opening + [skill] + [ball] + [skill] + [ball]
+    assert controller.posts.count("up") == len(opening) + 4 and not context.actions
 
 
 def test_no_ready_signal_replenishes_resource_instead_of_waiting_without_input(monkeypatch):
@@ -901,12 +964,13 @@ def test_ultimate_finish_resumes_when_the_bar_stops_reading_full(monkeypatch):
     assert len(warnings) == 1
     assert warnings[0].startswith("inverse_crown_single ultimate_finish_wait_bounded resource=unknown elapsed=")
     assert float(warnings[0].rsplit("=", 1)[1].removesuffix("s")) >= module._SINGLE_FINISH_RESUME_SECONDS
-    # Waiting posted nothing; the next frame restarts from the opening attacks.
+    # Waiting posted nothing; the next frame goes straight to the ring (no opening taps after the
+    # ultimate, 2026-12-11) and this frame's ring reads closed, so the ball is held at once.
     assert _downs(controller) == [("down", 1000, 650)]
     assert combat.input_scope.owned_contact is None and not context.actions
     role.do_perform()
-    assert _downs(controller) == [("down", 1000, 650)] + _taps(module._SINGLE_OPENING_ATTACK_TAPS)
-    assert role._single_stage == "ball" and role._single_ball_seconds == 0.0
+    assert _downs(controller) == [("down", 1000, 650), BALL]
+    assert role._single_stage == "settle" and role._single_ball_seconds > 0.0
 
 
 def test_ultimate_finish_bar_still_full_keeps_waiting_and_empty_still_counts_as_consumed(monkeypatch):
@@ -971,19 +1035,23 @@ def test_battle_ending_inside_a_hold_releases_it_and_ends_the_fight_normally(mon
     assert role.phase == "prepare"
 
 
-def test_battle_ending_between_attack_taps_ends_the_fight_normally(monkeypatch):
-    """开场普攻点到一半战斗结束：已经点出去的不算失败，后面不再点，不停任务。"""
+def test_battle_ending_between_attack_frames_ends_the_fight_normally(monkeypatch):
+    """补普攻点完第一帧的四下之后战斗结束：已经点出去的不算失败，第二帧一下都不点，不停任务。
+
+    2026-12-11 起同一帧上连点四下、中间不截图，所以战斗结束是在下一帧的第一下之前被看到的。
+    """
     role, combat, context, controller, clock = setup_role(monkeypatch)
     observations(monkeypatch, role, [{}])
+    role._single_stage = "settle"
     warnings, infos = [], []
     monkeypatch.setattr(role.action.logger, "warning", lambda fmt, *args: warnings.append(fmt % args))
     monkeypatch.setattr(role.action.logger, "info", lambda fmt, *args: infos.append(fmt % args))
     original = combat.observe_hold_state
-    taps = []
+    frames = []
 
     def shared_observe(image, **kwargs):
-        taps.append(clock.now)
-        if len(taps) > 2:
+        frames.append(clock.now)
+        if len(frames) > 1:
             combat.out_of_combat_reason = "outer_interface"
             return True
         return original(image, **kwargs)
@@ -994,7 +1062,8 @@ def test_battle_ending_between_attack_taps_ends_the_fight_normally(monkeypatch):
     assert combat._hold_yielded and combat.out_of_combat_reason == "outer_interface"
     assert not combat.input_scope.blocked and combat.input_scope.owned_contact is None
     assert not combat.input_scope.release_pending and not combat.input_scope.stop_unconfirmed
-    assert _downs(controller) == _taps(2) and controller.posts.count("up") == 2
+    sent = _taps(module._SINGLE_TAPS_PER_FRAME)
+    assert _downs(controller) == sent and controller.posts.count("up") == len(sent)
     assert context.tasker.stop_requests == 0 and not warnings
     assert role.phase == "prepare"
     assert "inverse_crown_single hold_yielded reason=outer_interface input=攻击" in infos

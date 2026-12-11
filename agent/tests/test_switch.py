@@ -45,6 +45,25 @@ class TestDetectVisibleTeamColors:
         )
         assert detect_visible_team_colors(context, b"img") == ["B", "Y", "R"]
 
+    def test_only_asks_for_the_wanted_colors(self, monkeypatch):
+        """每看一个色位要跑一次 QTE 模型（真机 0.3–1.4 秒）：限定色位就只跑它的节点。"""
+        context = FakeContext(
+            recognition_map={
+                "切换红色QTE": make_hit((0, 300, 40, 40)),
+                "切换蓝色QTE": make_hit((0, 100, 40, 40)),
+                "切换黄色QTE": make_hit((0, 200, 40, 40)),
+            }
+        )
+        asked = []
+        original = context.run_recognition
+        monkeypatch.setattr(
+            context, "run_recognition",
+            lambda entry, *args, **kwargs: (asked.append(entry), original(entry, *args, **kwargs))[1],
+        )
+
+        assert detect_visible_team_colors(context, b"img", ["B"]) == ["B"]
+        assert asked == ["切换蓝色QTE"]
+
 
 class TestClickQteByColor:
     def test_clicks_when_qte_visible(self):
@@ -75,6 +94,32 @@ class TestAttemptSwitchToColor:
         context = FakeContext(recognition_map={"切换红色QTE": make_miss()})
         monkeypatch.setattr(switch, "is_switch_arrived", lambda *_args: False)
         assert attempt_switch_to_color(context, "R", "Spectre") is False
+
+    def test_looks_again_on_a_new_frame_when_the_qte_model_misses_once(self, monkeypatch):
+        """QTE 模型会隔几帧漏认一次（2026-12-11 囚笼 c21）：换一帧再看，都漏才算没有。"""
+        context = FakeContext()
+        looks = iter((None, make_hit((100, 200, 40, 40))))
+        monkeypatch.setattr(switch, "_recognize_qte", lambda *_: next(looks))
+        monkeypatch.setattr(switch, "capture_frame", lambda *_: b"img")
+        arrived = iter((False, True))
+        monkeypatch.setattr(switch, "is_switch_arrived", lambda *_args, **_kwargs: next(arrived))
+        monkeypatch.setattr(switch, "auto_dodge", lambda *_, **__: None)
+        monkeypatch.setattr(switch.time, "sleep", lambda _seconds: None)
+
+        assert attempt_switch_to_color(context, "R", "Spectre", verify_timeout=5.0) is True
+        assert context.tasker.controller.clicks == [(120, 220)]
+
+    def test_three_missed_frames_still_mean_no_qte(self, monkeypatch):
+        context = FakeContext()
+        frames = []
+        monkeypatch.setattr(switch, "_recognize_qte", lambda *_: None)
+        monkeypatch.setattr(switch, "capture_frame", lambda *_: frames.append(1) or b"img")
+        monkeypatch.setattr(switch, "is_switch_arrived", lambda *_args: False)
+        monkeypatch.setattr(switch.time, "sleep", lambda _seconds: None)
+
+        assert attempt_switch_to_color(context, "R", "Spectre") is False
+
+        assert len(frames) == switch._QTE_LOOK_TRIES and context.tasker.controller.clicks == []
 
     def test_succeeds_after_qte_click(self, monkeypatch):
         context = FakeContext(

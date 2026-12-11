@@ -20,13 +20,17 @@
 
 """逆冕战斗程序。
 
-普通轮切路径沿用原状态机（普攻积球 → 特殊球长按 → 蓄力横扫 → 大招 → 切人），
-大招改成长按 ``_ULT_HOLD_MS``（万劫），等到资源条读空再收尾。
-
-单体站场路径（囚笼，2026-12-10 照用户 11-09 录屏改）：上场先点普攻攒球，再按住红／蓝球不放，
+在场循环（2026-12-11 起是逆冕唯一的角色脚本）：上场先点普攻攒球，再按住红／蓝球不放，
 按住期间盯厄债条，读满（或停涨）才松手；读满松手后的两秒多里，队友头像亮着就绪环、这一轮还没点过，
-就点一下放 QTE；条满、大招键亮就按住大招，演出完从头再来。这条路径没有「预算耗尽即放弃本场」的分支。
-普攻是一拍一下的点按（2026-12-11）：行者相下长按普攻是无想，攒刃意的是点按的追迹四段。
+就点一下放 QTE；条满、大招键亮就按住大招。大招收尾之后不看次数、连续点普攻，球键的箭头环合拢就再按球。
+这条路径没有「预算耗尽即放弃本场」的分支。
+
+- 单体站场（囚笼，``scene=single``）：逆冕在场打到底，2026-12-10 照用户 11-09 录屏改。
+- 轮切（战区、映射和别的带逆冕的队伍，``scene=rotation``）：同一套循环，大招收尾后把场交给下一位
+  （用户 11-09 录屏战区段：大招命中约 4 秒后切骇影）。入口在队里有逆冕、布局校验又通过时自动启用。
+
+原状态机（普攻积球 → 特殊球长按 → 蓄力横扫 → 大招 → 切人）只留给布局校验不过的场合（非触屏、八区没校准）。
+普攻是一下一下的点按（2026-12-11）：行者相下长按普攻是无想，攒刃意的是点按的追迹四段；同一帧上连点四下。
 按球之前先看球键外圈的箭头环（刃意进度，2026-12-11）：合拢才按，没合拢就接着普攻。
 
 厄债条与大招键的像素判据按 2026-12-09 囚笼实战帧标定；各处时长是输入预算，不证明游戏内状态。
@@ -80,7 +84,9 @@ _SINGLE_FINISH_TIMEOUT = 45.0
 # 后才碰上一帧命中，松手后 15 s 阵亡。松手满此时长、HUD 可读且资源条不再是满的，就回到准备阶段。
 # 2026-12-11 c19 C 区：条一直读不出「空」，两次都是 6 秒期满才回去，实际 6.9 秒和 9.0 秒；录像里按住一结束
 # （按下大招后 5.8 秒）演出已经走完、逆冕站在场上。A、B 区读到「空」都在松手后 2–4.6 秒。所以改成 3 秒。
-_SINGLE_FINISH_RESUME_SECONDS = 3.0
+# 2026-12-11 c20 三场：松手后 3.2–4.9 秒才回去，最短的就是这 3 秒；按住一结束演出就走完了（设备录像）。
+# 用户同一天说大招之后不用数点了几下、接着点普攻就行，改成 1 秒。
+_SINGLE_FINISH_RESUME_SECONDS = 1.0
 # 2026-12-10 按用户 11-09 录屏与攻略原文改（台账 §2.637）：大招要 360 厄债，大招键亮后按住到蓄力条满是万劫。
 # 录屏两场分别按了约 3 s 和约 4.5 s，这里留余量；按满前松手是断念。
 _SINGLE_SKILL_HOLD_SECONDS = 5.5
@@ -96,6 +102,15 @@ _SINGLE_SKILL_HOLD_SECONDS = 5.5
 # 每 4 下就停下一拍看环，一拍的开销 1.5–2 秒，比省下的点按还贵。
 _SINGLE_OPENING_ATTACK_TAPS = 4
 _SINGLE_SETTLE_ATTACK_TAPS = 8
+# 大招之后不数点了几下（用户 2026-12-11：接着点普攻就行），直接看环、没合拢就补普攻（阶段从 ball 起步）。
+# 2026-12-11 c20：A 区大招松手到下一次按球 23 秒，其中 20 下普攻每下 0.6 秒（每下之前截一帧）。
+# 同一帧上连点 _SINGLE_TAPS_PER_FRAME 下：第一下照旧过共享退战观察，后面几下不再逐下截图。
+# 这四下约 1 秒，1 秒里不看画面；点得比动画快时游戏怎么处理输入没有验证。
+_SINGLE_TAPS_PER_FRAME = 4
+# 2026-12-11 囚笼 c21 C 区第二场：大招之后一拍八下、拍与拍之间隔着主循环的 2–4 秒（大招的特效盖住暂停键和
+# 认人的图标时更久），大招松手到下一次按球 28 秒。改成环没合拢就在这一拍里接着点：每换一帧读一次环，
+# 合拢就停、同一拍接着按球。用户说的是 12–20 下，c19／c21 实测 16–24 下；这里最多 8 帧 32 下。
+_SINGLE_MASH_FRAMES = 8
 # 按红／蓝球（一键连）攒厄债。攻略原文：按住红／蓝球不松开，自动走「三消黄→满蓄力源响／终声→寂夜→派生」，
 # 四次攒满约 7 s。2026-12-10 囚笼 C 区设备录像对照用户录屏（台账 §2.639）：一下一下按、每下 1.5 s 就松手，
 # 松手后的空档里深渊相早已退出、刃意为 0，再按落在没激活的球上，三场厄债各只涨了一两格。
@@ -692,9 +707,15 @@ class InverseCrown(BaseRole):
         entry = getattr(self.combat, "fresh_entry", None)
         if entry is not None and entry.role is self:
             entry.retire()
-        if self.inverse_crown_profile.enabled and (
-            self.phase not in {"idle", "prepare"}
-            or (self.phase == "prepare" and self._stationary_deadline is not None)
+        # 轮切里她离场后由会话清状态（切人成功、场上认成别人时都会调），下一次上场从开场重新起一轮；
+        # 这些调用都在她的拍之外，这时没有挂着的长按。站场场景照旧不清没走完的阶段。
+        if (
+            self.inverse_crown_profile.enabled
+            and self.inverse_crown_profile.scene != "rotation"
+            and (
+                self.phase not in {"idle", "prepare"}
+                or (self.phase == "prepare" and self._stationary_deadline is not None)
+            )
         ):
             # A cycle reset cannot erase an unfinished hold/settlement or failure.
             return
@@ -723,6 +744,8 @@ class InverseCrown(BaseRole):
         self._single_ball_released_at = None
         self._single_qte_armed = {slot: True for slot in _QTE_SLOTS}
         self._single_qte_settle_until = 0.0
+        self._single_mash_closed = False
+        self._single_mash_rings = []
 
     def is_input_protected(self) -> bool:
         # Special-ball holding, its required attack settlement, and ultimate
@@ -737,7 +760,7 @@ class InverseCrown(BaseRole):
     def do_perform(self) -> None:
         if self.inverse_crown_profile.enabled:
             try:
-                if self.inverse_crown_profile.scene == "single":
+                if self.inverse_crown_profile.loop_active:
                     self._perform_single()
                 else:
                     self._perform_stationary()
@@ -1050,15 +1073,19 @@ class InverseCrown(BaseRole):
         except Exception:
             return None
 
-    def _single_attack(self, snapshot, taps: int) -> _HoldOutcome:
-        """普攻 ``taps`` 下：第一下用本轮的决策帧，之后每下之前截一帧，每下都过共享退战观察。
+    def _single_attack(self, snapshot, taps: int, *, ring: tuple[int, int] | None = None) -> _HoldOutcome:
+        """普攻 ``taps`` 下：每 _SINGLE_TAPS_PER_FRAME 下用一帧，每帧的第一下过共享退战观察，连着点完。
 
         一拍一下是追迹四段（攒刃意）；行者相下长按普攻是无想，不攒刃意（见 _SINGLE_OPENING_ATTACK_TAPS）。
+        同一帧上后面的几下不再逐下截图，只查绑定和停止（2026-12-11，用户：大招之后接着点普攻就行）。
         决策帧过期只顺延；已经点出去几下之后才开始期限到了，这一段就到这里，下一拍进按球。
         战斗结束或站场的逆冕阵亡落在点按里，照长按的规矩松手收场，不算失败。
+        ``ring``：球键的环心。给了就在每换一帧时先读箭头环，合拢（``_single_mash_closed``）就停、这一帧不再点。
         """
         scope, combat = self.combat.input_scope, self.combat
         context = combat.context
+        self._single_mash_closed = False
+        self._single_mash_rings = []
         try:
             self._validate_stationary_snapshot(snapshot, retained=True, defer_expired=True)
         except _StationarySnapshotExpired:
@@ -1074,19 +1101,34 @@ class InverseCrown(BaseRole):
             self._single_prepare()
             raise _HoldYielded(reason)
 
+        def burst_stop() -> bool:
+            if combat.input_scope is not scope or combat.context is not context:
+                raise CombatInputError("inverse_crown:attack_binding_changed")
+            return bool(context.tasker.stopping)
+
         sent = 0
         try:
             for index in range(taps):
-                if index:
-                    scope.capture_frame()
-                image, metadata = combat.frame, scope.frame_metadata
-                if image is None or metadata is None:
-                    break
-                if combat._hp_zero_since is not None:
-                    if combat.battle_over_for_hold("hp_zero"):
-                        yield_stage("hp_zero")
-                    scope.request_stop("hp_zero")
-                    raise CombatInputError("inverse_crown:hp_zero")
+                first_of_frame = index % _SINGLE_TAPS_PER_FRAME == 0
+                if first_of_frame:
+                    if index:
+                        scope.capture_frame()
+                        if ring is not None:
+                            frame = self.combat.frame
+                            lit = None if frame is None else ball_key_ring_lit(frame, ring)
+                            self._single_mash_rings.append(lit)
+                            if lit is not None and lit >= _BALL_KEY_RING_READY_LIT:
+                                self._single_mash_closed = True
+                                break
+                    # 只有每帧的第一下之前有当前观察帧（第一下点完这一帧就作废）；连着的后面几下沿用它的授权。
+                    image, metadata = combat.frame, scope.frame_metadata
+                    if image is None or metadata is None:
+                        break
+                    if combat._hp_zero_since is not None:
+                        if combat.battle_over_for_hold("hp_zero"):
+                            yield_stage("hp_zero")
+                        scope.request_stop("hp_zero")
+                        raise CombatInputError("inverse_crown:hp_zero")
 
                 def before_down():
                     # 准备预算并进了 start_deadline（取两者较早的），跨过期限由 tap_semantic 报开始超时、只顺延。
@@ -1099,13 +1141,16 @@ class InverseCrown(BaseRole):
                     return False
 
                 try:
-                    self.action.tap_primary_input(
-                        "攻击",
-                        start_deadline=min(metadata.captured_at + _SNAPSHOT_MAX_AGE, self._stationary_deadline),
-                        should_stop=before_down,
-                        same_frame_hp=(metadata, snapshot.hp) if index == 0 else None,
-                        yield_on_end=True,
-                    )
+                    if first_of_frame:
+                        self.action.tap_primary_input(
+                            "攻击",
+                            start_deadline=min(metadata.captured_at + _SNAPSHOT_MAX_AGE, self._stationary_deadline),
+                            should_stop=before_down,
+                            same_frame_hp=(metadata, snapshot.hp) if index == 0 else None,
+                            yield_on_end=True,
+                        )
+                    else:
+                        scope.tap_semantic("攻击", should_stop=burst_stop)
                 except CombatTapStartTimeout:
                     if not sent:
                         return self._defer_stage("攻击")
@@ -1114,20 +1159,20 @@ class InverseCrown(BaseRole):
         except CombatHoldYielded as exc:
             yield_stage(exc.reason)
         self.action.logger.info("inverse_crown_single attack_taps=%d/%d", sent, taps)
+        if ring is not None:
+            self.action.logger.info(
+                "inverse_crown_single mash closed=%s rings=%s",
+                self._single_mash_closed,
+                ">".join("-" if lit is None else str(lit) for lit in self._single_mash_rings) or "-",
+            )
         return _HoldOutcome.HELD if sent else _HoldOutcome.DEFERRED
-
-    def _single_ring_lit(self) -> int | None:
-        """这一帧球键的箭头环亮着几个角度格；节点缺参数或布局不是 720p 时返回 None。"""
-        touch = self._tap_point_center(_BALL_KEY_NODE)
-        if touch is None:
-            return None
-        return ball_key_ring_lit(self.combat.frame, touch)
 
     def _single_stage_input(self, snapshot) -> None:
         """开场点普攻攒球，然后按住红／蓝球不放，直到厄债条读满或停涨。
 
         攻略的一键连要求按住不松手（台账 §2.639）。按球之前先看球键的箭头环：合拢（刃意满）才按，没合拢这一拍
-        就补普攻、下一拍再看。停涨松手之后一律先补普攻（一键连三消要信号球），再看环。读满松手之后只等大招
+        就接着点普攻（每换一帧读一次环），合拢就停、同一拍按球；点到上限还没合拢，下一拍再看。停涨松手之后一律先补普攻
+        （一键连三消要信号球），再看环。读满松手之后只等大招
         （阶段 ult_wait）：队友头像亮着就绪环、这一轮还没点过，就在 _QTE_AFTER_BALL_SECONDS 里点一下放 QTE，
         然后按大招；这期间不点普攻也不按球。
         按住期间逐帧看条：读满就松手，连续几秒没再涨格也松手，补几下普攻再按。
@@ -1151,43 +1196,79 @@ class InverseCrown(BaseRole):
                 self._single_stage = "ball"
         elif stage == "ball":
             if not self._single_qte_tap(snapshot):
-                lit = self._single_ring_lit()
+                touch = self._tap_point_center(_BALL_KEY_NODE)
+                lit = None if touch is None else ball_key_ring_lit(self.combat.frame, touch)
                 if scope.monotonic() >= self._stationary_deadline:
                     # 读环要先解析节点，可能花掉这一拍剩下的预算：不按，下一拍再看。
                     self._defer_stage("长按1号球")
                 elif lit is not None and lit < _BALL_KEY_RING_READY_LIT:
                     # 环没合拢：刃意没满，红／蓝球没激活，长按只是一下点按，厄债一格不涨（2026-12-11 囚笼 A／B 区 8 次）。
-                    # 这一拍直接补普攻，阶段留在按球，下一拍再看环。
+                    # 这一拍就接着点普攻，每换一帧读一次环：合拢就停、同一拍按球；点到上限还没合拢，下一拍再看。
                     self.action.logger.info("inverse_crown_single ball_wait ring=%d/%d", lit, _BALL_KEY_RING_BINS)
                     self.phase = "attack_settlement"
-                    self._single_attack(snapshot, _SINGLE_SETTLE_ATTACK_TAPS)
-                else:
-                    self.phase = "special_hold"
-                    started = scope.monotonic()
-                    watch = _DebtWatch(scope.monotonic, stall_seconds=_SINGLE_BALL_STALL_SECONDS)
-                    outcome = self._single_stage_hold(
-                        "长按1号球", snapshot,
-                        seconds=_SINGLE_BALL_HOLD_SECONDS,
-                        minimum=_SINGLE_BALL_MIN_SECONDS, until=watch,
+                    self._single_attack(
+                        snapshot, _SINGLE_MASH_FRAMES * _SINGLE_TAPS_PER_FRAME, ring=touch,
                     )
-                    if outcome is not _HoldOutcome.DEFERRED:
-                        self._single_ball_seconds += scope.monotonic() - started
-                        self.action.logger.info(
-                            "inverse_crown_single ball_hold seconds=%.1f debt=%s->%s grew=%s end=%s ring=%s",
-                            scope.monotonic() - started,
-                            "unreadable" if watch.first is None else f"{watch.first:.2f}",
-                            "unreadable" if watch.base is None else f"{watch.base:.2f}",
-                            watch.grew(),
-                            "full" if watch.full else ("unreadable" if watch.first is None else "stalled"),
-                            "unreadable" if lit is None else f"{lit}/{_BALL_KEY_RING_BINS}",
-                        )
-                        # 读满松手才开点队友头像的窗口。头像一轮只点一次：同一轮里再读满也不重新允许，
-                        # 第二次点就是换人（2026-12-11 囚笼 B 区）。
-                        self._single_ball_released_at = scope.monotonic() if watch.full else None
-                        # 读满之后只等大招（阶段 ult_wait）；没读满才补普攻。
-                        self._single_ult_wait_since = scope.monotonic()
-                        self._single_stage = "ult_wait" if watch.full else "settle"
+                    if self._single_mash_closed:
+                        self._single_chain_ball_hold()
+                else:
+                    self._single_hold_ball(snapshot, lit)
         self._single_prepare()
+
+    def _single_hold_ball(self, snapshot, ring_lit: int | None) -> None:
+        """按住红／蓝球不放，直到厄债条读满或停涨；读满之后只等大招，没读满先补普攻。
+
+        ``ring_lit``：按下之前读到的箭头环格数，只用于日志。
+        """
+        scope = self.combat.input_scope
+        self.phase = "special_hold"
+        started = scope.monotonic()
+        watch = _DebtWatch(scope.monotonic, stall_seconds=_SINGLE_BALL_STALL_SECONDS)
+        outcome = self._single_stage_hold(
+            "长按1号球", snapshot,
+            seconds=_SINGLE_BALL_HOLD_SECONDS,
+            minimum=_SINGLE_BALL_MIN_SECONDS, until=watch,
+        )
+        if outcome is _HoldOutcome.DEFERRED:
+            return
+        self._single_ball_seconds += scope.monotonic() - started
+        self.action.logger.info(
+            "inverse_crown_single ball_hold seconds=%.1f debt=%s->%s grew=%s end=%s ring=%s",
+            scope.monotonic() - started,
+            "unreadable" if watch.first is None else f"{watch.first:.2f}",
+            "unreadable" if watch.base is None else f"{watch.base:.2f}",
+            watch.grew(),
+            "full" if watch.full else ("unreadable" if watch.first is None else "stalled"),
+            "unreadable" if ring_lit is None else f"{ring_lit}/{_BALL_KEY_RING_BINS}",
+        )
+        # 读满松手才开点队友头像的窗口。头像一轮只点一次：同一轮里再读满也不重新允许，
+        # 第二次点就是换人（2026-12-11 囚笼 B 区）。
+        self._single_ball_released_at = scope.monotonic() if watch.full else None
+        # 读满之后只等大招（阶段 ult_wait）；没读满才补普攻。
+        self._single_ult_wait_since = scope.monotonic()
+        self._single_stage = "ult_wait" if watch.full else "settle"
+
+    def _single_chain_ball_hold(self) -> None:
+        """箭头环刚合拢：这一拍接着按球，不回主循环等下一拍（一拍 2–4 秒，逆冕站着不动）。
+
+        按球要一帧新的观察：截一帧重读。读不出来、帧过期或者大招键已经亮了，就把这一拍让给主循环，
+        下一拍照常判断（阶段留在按球）。
+        """
+        scope = self.combat.input_scope
+        if scope.monotonic() >= self._stationary_deadline:
+            return
+        image = scope.capture_frame()
+        try:
+            fresh = self._observe_stationary(image, allow_missing_hp=True, skip_slash=True, defer_expired=True)
+        except _StationarySnapshotExpired:
+            return
+        if (
+            fresh is None or fresh.ultimate_ready is _Signal.YES
+            or fresh.resource_appearance == "full" or debt_is_full(image)
+        ):
+            return
+        self.action.logger.info("inverse_crown_single ball_hold_chained=true")
+        self._single_hold_ball(fresh, _BALL_KEY_RING_READY_LIT)
 
     def _wait_without_input(self) -> None:
         """This frame authorizes no input: watch for the fight's end and keep prepare's budget paused."""
@@ -1203,15 +1284,21 @@ class InverseCrown(BaseRole):
         self._stationary_deadline = self.combat.input_scope.monotonic() + _SINGLE_PREPARE_TIMEOUT
 
     def _single_resume(self) -> None:
-        """The ultimate wait is over: start again from the opening attacks.
+        """大招收尾之后：看环，没合拢就接着点普攻；轮切场景把场交给下一位。
 
         大招放完是新一轮：攻略原文里必杀拔刀时会重新激活队友未冷却的 QTE，两个头像重新算没点过。
+        不先点开场那几下（用户 2026-12-11：大招之后不用数点了几下，接着点普攻就行）：阶段直接从按球起步，
+        环没合拢这一拍就补普攻。
         """
-        self._single_stage = "opening"
+        self._single_stage = "ball"
         self._single_ball_seconds = 0.0
         self._single_ball_released_at = None
         self._single_qte_armed = {slot: True for slot in _QTE_SLOTS}
         self._single_prepare()
+        if self.inverse_crown_profile.scene == "rotation":
+            # 用户 11-09 录屏战区段：大招命中约 4 秒后切骇影，再切万事，之后回逆冕。
+            # 下一拍走 BaseRole.perform 的切人；切不了就回到循环接着打，下一次大招后再交。
+            self.phase = self.SWITCH_PHASE
 
     def _single_ultimate(self, snapshot, *, should_stop=None) -> None:
         scope = self.combat.input_scope
@@ -1436,15 +1523,13 @@ class InverseCrown(BaseRole):
         if (
             phase in {"special_hold", "attack_settlement"}
             and getattr(self, "phase", None) == phase
-            and self.inverse_crown_profile.enabled
-            and self.inverse_crown_profile.scene == "single"
+            and self.inverse_crown_profile.loop_active
         ):
             abyss_phase = _stationary_abyss_shape(image, geometry)
         ultimate_ready = _Signal.UNKNOWN
         if (
             phase == "prepare" and getattr(self, "phase", None) == phase
-            and self.inverse_crown_profile.enabled
-            and self.inverse_crown_profile.scene == "single"
+            and self.inverse_crown_profile.loop_active
             and resource_appearance == "full" and skill_blue_ring is _Signal.YES
             and geometry == _SINGLE_ULTIMATE_GEOMETRY
         ):

@@ -379,6 +379,10 @@ def test_mapping_gates_only_map_settlement_and_drops_the_currency_retry():
         "[JumpBack]确定",
         name,
         "[JumpBack]战斗失败_历战",
+        # 层间结算页点「继续挑战」后才会弹的阵亡提示，要排在普通的「继续挑战」前面认：
+        # 预算内点左键重挑本层，用完后点右键离开并停下报告。
+        "[JumpBack]历战映射_阵亡弹窗重挑",
+        "[JumpBack]历战映射_阵亡弹窗放行",
         "[JumpBack]继续挑战",
         "[JumpBack]载入中",
         "[JumpBack]通用处理-未下载弹窗-角色皮肤没下载-检测层",

@@ -16,6 +16,7 @@ from maa.tasker import Tasker
 from action.basics.InterfaceZone import roi_zone_controller as zones
 from action.basics.InterfaceZone.hud_roi_calibration import make_hud_calibration
 from action.basics.InterfaceZone.roi_zone_classify import load_combat_pipeline_nodes
+from action.combat.config.inverse_crown_profile import InverseCrownProfile
 from action.combat.entry import inverse_crown_layout as layout
 from action.combat.entry import runner
 from test_support.fakes import FakeContext
@@ -266,18 +267,96 @@ def test_valid_layout_does_not_unlock_legacy_strategy(calibrated):
     assert context.actions == []
 
 
-def test_disabled_runner_performs_no_layout_reads(monkeypatch):
+def test_disabled_runner_reads_the_roster_but_no_layout_without_inverse_crown(monkeypatch):
     context = FakeContext(node_data={"ordinary": {"attach": {"inverse_crown_profile": {"enabled": False}}}})
     reads = []
     def read(name):
         reads.append(name)
-        assert name == "ordinary"
-        return context.node_data[name]
+        assert name in ("ordinary", "战斗队伍色位"), name
+        return context.node_data.get(name)
     monkeypatch.setattr(context, "get_node_data", read)
     monkeypatch.setattr(runner, "CombatTask", lambda *_args, **_kwargs: SimpleNamespace(combat_once=lambda: None, outcome=None))
     monkeypatch.setattr(runner, "require_inverse_crown_layout", lambda _: pytest.fail("ordinary mode must not read calibration"))
     assert runner.CombatRunner().run(context, SimpleNamespace(node_name="ordinary")).success
-    assert reads == ["ordinary"]
+    assert reads == ["ordinary", "战斗队伍色位"]
+
+
+ICE_ROSTER = {"attach": {"R": "GeneralFight", "B": "InverseCrown", "Y": "Spectre"}}
+
+
+def test_roster_with_inverse_crown_enables_the_rotation_loop_on_a_valid_layout(calibrated):
+    """队里有逆冕、没有显式档案：布局校验通过就按轮切启用她在场的循环（2026-12-11，用户：旧打法全部换掉）。"""
+    context, _, _ = calibrated
+    context.override_pipeline({"战斗队伍色位": ICE_ROSTER})
+    profile = runner.auto_loop_profile(context, InverseCrownProfile())
+    assert profile.enabled and profile.scene == "rotation" and profile.loop_active
+
+
+def test_cage_roster_enables_the_standing_loop(calibrated):
+    """囚笼按站场启用：用户自己的囚笼录屏是逆冕站场打到底。"""
+    context, _, _ = calibrated
+    context.override_pipeline({"战斗队伍色位": ICE_ROSTER, "选择角色程序": {"attach": {"cage": True}}})
+    profile = runner.auto_loop_profile(context, InverseCrownProfile())
+    assert profile.enabled and profile.scene == "single" and profile.loop_active
+
+
+def test_roster_without_inverse_crown_reads_no_calibration(calibrated, monkeypatch):
+    context, _, _ = calibrated
+    context.override_pipeline({"战斗队伍色位": {"attach": {"R": "GeneralFight", "B": "Spectre", "Y": "GeneralFight"}}})
+    monkeypatch.setattr(runner, "require_inverse_crown_layout", lambda _: pytest.fail("no Inverse Crown: no calibration read"))
+    assert runner.auto_loop_profile(context, InverseCrownProfile()) == InverseCrownProfile()
+
+
+def test_failed_calibration_keeps_the_ordinary_entry(calibrated):
+    """校验不过不算这一场失败：档案原样返回，战斗照原状态机打。"""
+    context, path, _ = calibrated
+    path.unlink()
+    context.override_pipeline({"战斗队伍色位": ICE_ROSTER})
+    assert runner.auto_loop_profile(context, InverseCrownProfile()) == InverseCrownProfile()
+
+
+def test_an_enabled_profile_is_never_rewritten(calibrated):
+    context, _, _ = calibrated
+    explicit = InverseCrownProfile(enabled=True, scene="multi")
+    context.override_pipeline({"战斗队伍色位": ICE_ROSTER})
+    assert runner.auto_loop_profile(context, explicit) is explicit
+
+
+def test_disabled_runner_enables_the_loop_for_a_roster_with_inverse_crown(calibrated, monkeypatch):
+    context, _, _ = calibrated
+    context.override_pipeline({
+        "LoopRunner": {"attach": {"inverse_crown_profile": {"enabled": False}}},
+        "战斗队伍色位": ICE_ROSTER,
+    })
+    seen = []
+
+    def combat_task(_context, _check, **kwargs):
+        seen.append(kwargs.get("inverse_crown_profile"))
+        return SimpleNamespace(combat_once=lambda: None, outcome=None)
+
+    monkeypatch.setattr(runner, "CombatTask", combat_task)
+    assert runner.CombatRunner().run(context, SimpleNamespace(node_name="LoopRunner")).success
+    assert seen == [InverseCrownProfile(enabled=True, scene="rotation")]
+
+
+def test_r03_policy_keeps_its_own_entry(calibrated, monkeypatch):
+    context, _, _ = calibrated
+    context.override_pipeline({
+        "LoopRunner": {"attach": {"roguelike3_identity": {"version": 1, "require_known_field": True}}},
+        "战斗队伍色位": ICE_ROSTER,
+    })
+    seen = []
+
+    def combat_task(_context, _check, **kwargs):
+        seen.append(kwargs)
+        return SimpleNamespace(combat_once=lambda: None, outcome=None)
+
+    monkeypatch.setattr(runner, "CombatTask", combat_task)
+    monkeypatch.setattr(runner, "auto_loop_profile", lambda *_: pytest.fail("R03 keeps its own policy"))
+    assert runner.CombatRunner().run(context, SimpleNamespace(node_name="LoopRunner")).success
+    assert seen == [{
+        "inverse_crown_profile": InverseCrownProfile(), "roguelike3_identity_required": True,
+    }]
 
 
 def test_layout_failure_prevents_combat_construction(calibrated, monkeypatch):

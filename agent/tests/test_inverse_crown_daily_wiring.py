@@ -2,8 +2,10 @@
 
 The D06/D07 switches must hand a fixed scene intent to the shared 战斗中 node
 without copying the 战斗辅助 override, whose next/on_error replacement would
-truncate the daily settlement and return chains. Until the readiness gate is
-replaced, an enabled profile still stops before input with strategy_not_ready.
+truncate the daily settlement and return chains. 2026-12-11: with a switch off,
+a roster that holds Inverse Crown still gets her on-field loop automatically
+(rotation, or single in the Cage); the switch only makes the layout check
+mandatory. Other enabled scenes still stop before input with strategy_not_ready.
 """
 
 import json
@@ -48,8 +50,9 @@ def test_cage_option_hands_single_scene_intent():
     _daily_task("tasks/幻痛囚笼.json", "幻痛囚笼", "逆冕站场_囚笼", "single")
 
 
-def test_war_zone_option_hands_multi_scene_intent():
-    _daily_task("tasks/纷争战区.json", "纷争战区", "逆冕站场_战区", "multi")
+def test_war_zone_option_hands_the_rotation_scene_intent():
+    """2026-12-11：战区从没有循环的 multi 改成 rotation——同一套在场循环，大招后交给下一位。"""
+    _daily_task("tasks/纷争战区.json", "纷争战区", "逆冕站场_战区", "rotation")
 
 
 def test_daily_option_text_has_four_translations():

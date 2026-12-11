@@ -89,7 +89,7 @@
                     "label": "$input.逆冕本场档案.scene.label",
                     "default": "unknown",
                     "pipeline_type": "string",
-                    "verify": "^(?:single|multi|unknown)$"
+                    "verify": "^(?:single|rotation|multi|unknown)$"
                 },
                 {
                     "name": "source",

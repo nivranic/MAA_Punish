@@ -213,16 +213,16 @@ def test_external_stop_inside_a_stage_hold_releases_it_and_starts_nothing_else(m
         clock.on_sleep = lambda now: setattr(context.tasker, "stopping", now >= stop_at)
         expected = _taps(module._SINGLE_OPENING_ATTACK_TAPS) + [("down", 975, 510)]
     else:
-        # The shared observation before the second tap is where the task's stop request is seen.
-        observe, seen = combat.observe_hold_state, []
+        # 同一帧上连着的第二下之前只查停止（2026-12-11 起四下共用一帧、中间不截图）：
+        # 第一下点出去之后任务被叫停，第二下不再发。
+        down, downs = controller.post_touch_down, []
 
-        def stop_before_second_tap(image, **kwargs):
-            seen.append(clock.now)
-            if len(seen) == 2:
-                context.tasker.stopping = True
-            return observe(image, **kwargs)
+        def stop_after_first(x, y, *args, **kwargs):
+            downs.append((x, y))
+            context.tasker.stopping = True
+            return down(x, y, *args, **kwargs)
 
-        monkeypatch.setattr(combat, "observe_hold_state", stop_before_second_tap)
+        monkeypatch.setattr(controller, "post_touch_down", stop_after_first)
         expected = _taps(1)
     with pytest.raises(CombatInputError):
         role.do_perform()
@@ -300,7 +300,7 @@ def test_unconfirmed_ultimate_consumption_has_a_finite_exit(monkeypatch):
 
     assert controller.posts[before:] == ["capture"]
     assert not combat.input_scope.blocked and combat.input_scope.owned_contact is None
-    assert role.phase == "prepare" and role._single_stage == "opening"
+    assert role.phase == "prepare" and role._single_stage == "ball"
     assert len(warnings) == 1
     assert warnings[0].startswith("inverse_crown_single ultimate_finish_wait_bounded")
 
@@ -324,7 +324,8 @@ def test_ultimate_finish_bar_still_full_resumes_at_the_bound(monkeypatch):
     assert not combat.input_scope.blocked and context.tasker.stop_requests == 0
 
     role.do_perform()
-    assert _downs(controller) == [("down", 1000, 650)] + _taps(module._SINGLE_OPENING_ATTACK_TAPS)
+    # 大招之后不先点开场那几下：直接看环，这一帧的环读作合拢，直接按球。
+    assert _downs(controller) == [("down", 1000, 650), ("down", 975, 510)]
 
 
 def test_ultimate_wait_with_hidden_hp_outlives_the_deadline_and_still_ends(monkeypatch):

@@ -51,12 +51,21 @@ class InverseCrownUnavailable(RuntimeError):
 class InverseCrownProfile:
     """Validated snapshot; unknown facts do not grant higher-rank capabilities.
 
-``enabled`` and ``scene`` select the single-target consumer. Confirmed battle
-facts remain separate from live resource observations and action outcomes.
-"""
+    ``enabled`` and ``scene`` select the on-field loop: ``single`` keeps
+    InverseCrown on the field, ``rotation`` hands the field to the next member
+    after each ultimate. Confirmed battle facts remain separate from live
+    resource observations and action outcomes.
+    """
 
     enabled: bool = False
     scene: str = "unknown"
+    # 这两个场景走同一套在场循环（点普攻、看箭头环、按住球读厄债、放大招）。
+    LOOP_SCENES = frozenset({"single", "rotation"})
+
+    @property
+    def loop_active(self) -> bool:
+        """The on-field loop runs for this profile."""
+        return self.enabled and self.scene in self.LOOP_SCENES
     source: str = "unknown"
     rank: str = "unknown"
     signature_weapon_confirmed: bool = False
@@ -67,7 +76,7 @@ facts remain separate from live resource observations and action outcomes.
             if type(getattr(self, name)) is not bool:
                 raise InverseCrownProfileError(f"{name} must be a boolean")
         choices = {
-            "scene": {"single", "multi", "unknown"},
+            "scene": {"single", "rotation", "multi", "unknown"},
             "source": {"self", "trial", "borrowed", "mode", "unknown"},
             "rank": {"S", "S5", "SS", "SS3", "SSS", "SSS3", "SSS6", "SSS+", "unknown"},
             "team_template": {"ice", "burn", "unknown"},

@@ -19,7 +19,9 @@ ROOT = Path(__file__).resolve().parents[2]
 PIPELINE = ROOT / "resource" / "base" / "pipeline"
 LANGUAGES = ("zh_cn", "zh_tw", "en_us", "ja_jp")
 SWITCH = "历战映射_切换预设队"
-KEEP = "历战映射_成员淘汰_沿用小队"
+SETTLE = "历战映射_成员淘汰_结算"
+CONFIRM = "历战映射_重置确定"
+PROCEED = "历战映射_结算继续"
 FAST = {"pre_delay": 0, "post_delay": 0, "post_wait_freezes": {"time": 0}}
 HIT = {"recognition": "DirectHit"}
 
@@ -41,21 +43,74 @@ def test_switch_runs_once_between_weekly_cap_check_and_first_challenge():
     assert branches.index(f"[JumpBack]{SWITCH}") < branches.index("[JumpBack]开始挑战")
 
 
-def test_eliminated_member_keeps_the_round_squad_and_goes_straight_to_the_challenge():
+def test_eliminated_member_settles_the_run_before_the_preset_is_switched():
     branches = mapping()["日常断点_历战映射"]["next"]
     # 12-08 22:41 真机：一轮进行到 6/15、两名成员「淘汰」时再起任务，点小队区进不了整备页，任务优雅退出。
-    # 认到「淘汰」的分支排在切预设前面，直接把入口页交给「开始挑战」。
-    assert branches.index(f"[JumpBack]{KEEP}") < branches.index(f"[JumpBack]{SWITCH}")
-    assert branches.count(f"[JumpBack]{KEEP}") == 1
-    node = mapping()[KEEP]
+    # 带着淘汰成员续打必败（12-09 00:06、12-11 12:13 与 12:14），用户 12-09 定：有淘汰就先结算、从头开一轮。
+    # 认到「淘汰」的分支排在切预设前面，结算完回到调度表再切预设。
+    assert branches.index(f"[JumpBack]{SETTLE}") < branches.index(f"[JumpBack]{SWITCH}")
+    assert branches.count(f"[JumpBack]{SETTLE}") == 1
+    node = mapping()[SETTLE]
     assert node["max_hit"] == 1
-    assert node["action"] == {"type": "DoNothing"}
-    assert node["next"] == ["开始挑战"]
+    assert node["action"] == {"type": "Click", "param": {"target": [1068, 142]}}
+    assert node["next"] == [CONFIRM]
+    assert node["on_error"] == ["作战启动_终止"]
     assert node["recognition"]["type"] == "And"
     entry, eliminated = node["recognition"]["param"]["all_of"]
     # 与切预设节点同框同字：只有站在入口页上，头像上的「淘汰」才作数。
     assert entry["recognition"]["param"] == mapping()[SWITCH]["recognition"]["param"]
     assert eliminated == "历战映射_淘汰文字"
+
+
+def test_settlement_chain_is_reset_confirm_then_continue_and_hands_back_to_the_dispatcher():
+    nodes = mapping()
+    confirm, proceed = nodes[CONFIRM], nodes[PROCEED]
+    # 2026-12-11 真机：点「结算」弹「当前章节未完成，是否重置挑战」，右键「确定」、左键「取消」。
+    assert confirm["recognition"]["param"] == {
+        "all_of": ["历战映射_重置挑战文字", "确定_文字"], "box_index": 1,
+    }
+    assert confirm["action"] == {"type": "Click"}
+    assert confirm["next"] == [PROCEED] and confirm["on_error"] == ["作战启动_终止"]
+    # 「战后结算」页右下「继续」；层间结算页的「继续挑战」不算。没有 next：点完弹回调度表。
+    assert proceed["recognition"]["param"] == {
+        "all_of": ["历战映射_战后结算文字", "继续"], "box_index": 1,
+    }
+    assert proceed["action"] == {"type": "Click"}
+    assert "next" not in proceed and "on_error" not in proceed
+
+
+@pytest.mark.parametrize(
+    ("node_name", "observed_box"),
+    [
+        # 2026-12-11 真帧（vd-133056、vd-133132）：确认框正文、页眉、右下「继续」的文字框。
+        ("历战映射_重置挑战文字", (350, 276, 490, 41)),
+        ("历战映射_战后结算文字", (593, 75, 92, 28)),
+        ("继续", (933, 607, 53, 34)),
+        ("确定_文字", (746, 498, 52, 32)),
+    ],
+)
+def test_settlement_label_roi_contains_the_observed_label(node_name, observed_box):
+    import jsonc
+
+    nodes = mapping()
+    if node_name == "确定_文字":
+        nodes = jsonc.loads((PIPELINE / "Common" / "Shared_Recognition.jsonc").read_text(encoding="utf-8"))
+    x, y, width, height = nodes[node_name]["recognition"]["param"]["roi"]
+    bx, by, bw, bh = observed_box
+    assert x <= bx and y <= by
+    assert x + width >= bx + bw and y + height >= by + bh
+
+
+def test_reset_confirm_roi_excludes_the_cancel_button():
+    """确认框左键是「取消」（2026-12-11 真帧文字框 [546,498,51,32]）：落到「确定」的框里就不是它。"""
+    import jsonc
+
+    shared = jsonc.loads((PIPELINE / "Common" / "Shared_Recognition.jsonc").read_text(encoding="utf-8"))
+    x, _, _, _ = shared["确定_文字"]["recognition"]["param"]["roi"]
+    assert x > 546 + 51 and x <= 746
+    # 「结算」落点在入口页右上按钮里（真帧按钮约 [1032,116,74,53]）。
+    assert 1032 <= mapping()[SETTLE]["action"]["param"]["target"][0] <= 1032 + 74
+    assert 116 <= mapping()[SETTLE]["action"]["param"]["target"][1] <= 116 + 53
 
 
 @pytest.mark.parametrize(
@@ -243,20 +298,31 @@ def test_real_engine_skips_the_whole_step_when_max_hit_is_zero(tmp_path):
     assert published == [{"R": "GeneralFight", "B": "GeneralFight", "Y": "GeneralFight"}]
 
 
-def test_real_engine_keeps_the_round_squad_when_a_member_is_eliminated(tmp_path):
+def test_real_engine_settles_an_eliminated_run_then_switches_the_preset(tmp_path):
     clicks, published = [], []
     names = _engine(tmp_path, clicks, published, **{
-        KEEP: {**HIT, **FAST},
-        # 生产里「开始挑战」后面是整条战斗链，走到任务结束才回到调度表；回放里让它直接收尾。
-        "开始挑战": {**HIT, **FAST, "max_hit": 1, "timeout": 300, "next": ["作战启动_终止"],
-                     "action": {"type": "Custom", "param": {"custom_action": "MappingTestRecord"}}},
+        SETTLE: {**HIT, **FAST},
+        # 真机上这两个节点靠 OCR 找按钮；回放里帧是空白的，直接给落点。
+        CONFIRM: {**HIT, **FAST, "action": {"type": "Click", "param": {"target": [818, 514]}}},
+        PROCEED: {**HIT, **FAST, "action": {"type": "Click", "param": {"target": [1029, 626]}}},
     })
-    assert names[:4] == ["日常断点_历战映射", KEEP, "开始挑战", "作战启动_终止"]
-    # 切预设没有插在前面：它要等「开始挑战」收尾、控制权回到调度表之后才轮得到
-    # （生产里那一刻已是另一轮，比如上一轮结算后从入口页重新开打）。
-    assert SWITCH in names and names.index(SWITCH) > names.index("开始挑战")
-    # 没点小队区就开打了（小队区只由切预设节点点，它排在后面）：「开始挑战」看到的是任务自带的静态占位。
-    assert published == [{"R": "GeneralFight", "B": "GeneralFight", "Y": "GeneralFight"}]
+    # 结算、确定、继续，然后才回到调度表切预设；「开始挑战」看到的是预设发布的名单。
+    assert names == ["日常断点_历战映射", SETTLE, CONFIRM, PROCEED, SWITCH, "切换预设", "选择预设",
+                     "写入预设队伍色位", "使用预设", "历战映射_小队返回", "开始挑战", "作战启动_终止"]
+    assert clicks == [(1068, 142), (818, 514), (1029, 626), (900, 490), (1140, 40), (150, 200),
+                      (1000, 650), (118, 37)]
+
+
+def test_real_engine_stops_instead_of_fighting_with_an_eliminated_squad(tmp_path):
+    """点了结算、确认框一直没出来：不带着残缺小队开打，也不去切预设（进不了整备页），停下报告。"""
+    clicks, published = [], []
+    names = _engine(tmp_path, clicks, published, **{
+        SETTLE: {**HIT, **FAST, "timeout": 200},
+        # 保留生产里的 OCR：空白帧上永远认不到确认框。调度表按生产的 5 秒等，确认框只等结算节点自己的时长。
+        "日常断点_历战映射": {**HIT, **FAST, "timeout": 5000},
+    })
+    assert names[:3] == ["日常断点_历战映射", SETTLE, "作战启动_终止"]
+    assert clicks[0] == (1068, 142)
 
 
 def test_published_roster_replaces_the_task_placeholder(tmp_path):

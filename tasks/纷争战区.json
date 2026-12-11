@@ -30,7 +30,7 @@
                             "attach": {
                                 "inverse_crown_profile": {
                                     "enabled": true,
-                                    "scene": "multi",
+                                    "scene": "rotation",
                                     "source": "unknown",
                                     "rank": "unknown",
                                     "signature_weapon_confirmed": false

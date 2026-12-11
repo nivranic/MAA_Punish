@@ -83,17 +83,68 @@ def test_opener_does_not_wait_out_the_field_stay(monkeypatch):
     assert combat.team.current == "B" and combat._rotation_opener_done
 
 
-def test_opener_lets_the_starter_act_while_the_switch_is_not_possible(monkeypatch):
+def test_opener_waits_for_inverse_crown_first_then_lets_the_starter_act(monkeypatch):
+    """逆冕的 QTE 还没亮：开场前几秒只等，不让首发出招；过了这段时间照旧出招、下一拍再看。
+
+    2026-12-11 囚笼 c20（设备录像，按游戏自己的战斗计时）：HUD 出现到逆冕上场 A、C 区都是 18 秒。
+    通用角色一拍 4–6 秒，两次开场检查之间就过去这么久；用户录屏里逆冕是 HUD 出现后约 1 秒上场。
+    """
+    clock = FakeClock(now=100.0)
+    monkeypatch.setattr(session_module.time, "monotonic", clock.monotonic)
     combat = _combat(monkeypatch, qte=("R",))  # 逆冕的 QTE 还没亮
     acts = _act_only(combat)
     switched = Mock(return_value=True)
     monkeypatch.setattr(combat, "switch_to_color", switched)
 
     combat.perform()
+    clock.now += combat.ROTATION_OPENER_WAIT_SECONDS / 2
+    combat.perform()
+    assert switched.call_count == 0 and acts == []
+    assert not combat._rotation_opener_done
+
+    clock.now += combat.ROTATION_OPENER_WAIT_SECONDS
+    combat.perform()
+    assert switched.call_count == 0 and acts == ["R"]
+    assert not combat._rotation_opener_done
+
+
+def test_opener_picks_the_target_once(monkeypatch):
+    """开场选好目标之后切人执行不再选第二次：选一次要认三个 QTE，约 0.6 秒（c20 B 区两次相隔 1.0 秒）。"""
+    combat = _combat(monkeypatch)
+    acts = _act_only(combat)
+    switched = Mock(return_value=True)
+    monkeypatch.setattr(combat, "switch_to_color", switched)
+    detect = Mock(side_effect=lambda *_: ["B", "Y"])
+    monkeypatch.setattr(combat.combat_check, "detect_qte_colors", detect)
+
     combat.perform()
 
-    assert switched.call_count == 0 and acts == ["R", "R"]
-    assert not combat._rotation_opener_done
+    assert switched.call_count == 1 and switched.call_args.args[0] == "B"
+    assert detect.call_count == 1 and acts == [] and combat._rotation_opener_done
+
+
+def test_opener_asks_the_qte_model_only_about_inverse_crowns_slot(monkeypatch):
+    """2026-12-11 囚笼 c21：开场把三个色位的 QTE 都看一遍要 3.2 秒，看到蓝键时已经过了两秒多。只找逆冕就只看蓝位。"""
+    combat = _combat(monkeypatch)
+    _act_only(combat)
+    monkeypatch.setattr(combat, "switch_to_color", Mock(return_value=True))
+    detect = Mock(side_effect=lambda *_: ["B"])
+    monkeypatch.setattr(combat.combat_check, "detect_qte_colors", detect)
+
+    combat.perform()
+
+    assert detect.call_count == 1 and detect.call_args.args[2] == ["B"]
+    assert combat._rotation_opener_done
+
+    # 不限定类名时照旧三个都看
+    other = _combat(monkeypatch)
+    other._rotation_opener_done = True
+    detect = Mock(side_effect=lambda *_: ["B", "Y"])
+    monkeypatch.setattr(other.combat_check, "detect_qte_colors", detect)
+
+    other.choose_switch_color(other.roles["R"])
+
+    assert detect.call_args.args[2] == ["B", "Y"]
 
 
 def test_opener_only_targets_inverse_crown(monkeypatch):
@@ -101,6 +152,8 @@ def test_opener_only_targets_inverse_crown(monkeypatch):
 
     这一拍不去调 request_role_switch（选不到目标的那条路会重置首发的阶段、进重试 CD），逆冕的 QTE 亮了才切。
     """
+    clock = FakeClock(now=100.0)
+    monkeypatch.setattr(session_module.time, "monotonic", clock.monotonic)
     visible = {"colors": ["Y"]}
     combat = _combat(monkeypatch, qte=())
     monkeypatch.setattr(combat.combat_check, "detect_qte_colors", lambda *_: list(visible["colors"]))
@@ -111,16 +164,75 @@ def test_opener_only_targets_inverse_crown(monkeypatch):
 
     combat.perform()
     combat.perform()
-
-    assert switched.call_count == 0 and acts == ["R", "R"]
+    assert switched.call_count == 0 and acts == []  # 开场前几秒只等
     assert not combat._rotation_opener_done and combat.switch_retry_cooldown_remaining() == 0
     assert starter.phase == "idle"  # the starter's stage was not reset by a refused request
+
+    clock.now += combat.ROTATION_OPENER_WAIT_SECONDS
+    combat.perform()
+    assert switched.call_count == 0 and acts == ["R"]  # 过了等待：首发照常出招
+    assert not combat._rotation_opener_done and starter.phase == "idle"
 
     visible["colors"] = ["B", "Y"]
     combat.perform()
 
     assert switched.call_count == 1 and switched.call_args.args[0] == "B"
-    assert acts == ["R", "R"] and combat._rotation_opener_done
+    assert acts == ["R"] and combat._rotation_opener_done
+
+
+def test_opener_keeps_waiting_through_several_missed_checks(monkeypatch):
+    """QTE 模型会隔几帧漏认一次蓝键：2026-12-11 囚笼 c21 真帧回放 14 秒里漏了 4 段，最长 3 秒。
+
+    之前只等 3 秒，第一次没认到就把场交给通用脚本，万事的一拍 12–20 秒，逆冕等到万事阵亡才上场。
+    """
+    clock = FakeClock(now=100.0)
+    monkeypatch.setattr(session_module.time, "monotonic", clock.monotonic)
+    visible = {"colors": []}
+    combat = _combat(monkeypatch, qte=())
+    monkeypatch.setattr(combat.combat_check, "detect_qte_colors", lambda *_: list(visible["colors"]))
+    acts = _act_only(combat)
+    switched = Mock(return_value=True)
+    monkeypatch.setattr(combat, "switch_to_color", switched)
+
+    for _ in range(4):
+        combat.perform()
+        clock.now += 2.0
+
+    assert switched.call_count == 0 and acts == []  # 8 秒里看了四次，漏认就只等
+
+    visible["colors"] = ["B"]
+    combat.perform()
+
+    assert switched.call_count == 1 and acts == [] and combat._rotation_opener_done
+
+
+def test_opener_does_not_wait_for_the_pause_button_to_be_seen_again(monkeypatch):
+    """暂停键是半透明的，背景一亮模板就漏：c21 开场连漏 4 拍、5 秒，主循环每拍都跳过出招。
+
+    开场找逆冕只认当前帧上的 QTE 图标，图标在就照常切；图标不在就什么都不发，别的出招照旧等。
+    """
+    combat = _combat(monkeypatch)
+    acts = _act_only(combat)
+    switched = Mock(return_value=True)
+    monkeypatch.setattr(combat, "switch_to_color", switched)
+    combat.combat_ui_visible = False
+
+    combat.perform()
+
+    assert switched.call_count == 1 and switched.call_args.args[0] == "B" and acts == []
+
+    delayed = _combat(monkeypatch, qte=("Y",))
+    acts = _act_only(delayed)
+    switched = Mock(return_value=True)
+    monkeypatch.setattr(delayed, "switch_to_color", switched)
+    delayed.combat_ui_visible = False
+
+    delayed.perform()
+    assert switched.call_count == 0 and acts == []
+
+    delayed._rotation_opener_done = True
+    delayed.perform()
+    assert switched.call_count == 0 and acts == []
 
 
 def test_only_cls_restricts_the_switch_choice_to_that_member(monkeypatch):
@@ -243,6 +355,59 @@ def test_slots_without_published_names_stay_placeholders():
     assert not combat.slot_identity_confirmed("R")
 
 
+class _PublishedTeamCheck(CombatCheck):
+    """进战直接采用发布的三人名单（预设编队），名单没有声明实名首发。"""
+
+    def detect_team(self, context, combat):
+        return TeamSnapshot(R="GeneralFight", B="InverseCrown", Y="Spectre", current="R")
+
+
+def _load_published_team(monkeypatch, *, names=NAMES, profile=None, **options):
+    context = FakeContext(recognition_map={"检查闪避": make_hit(), "自动闪避": make_miss()})
+    publish_team_roster(context, {"R": "GeneralFight", "B": "InverseCrown", "Y": "Spectre"}, role_names=names)
+    combat = CombatTask(context, _PublishedTeamCheck(), inverse_crown_profile=profile, **options)
+    scan = Mock(return_value=("万事·明晰梦", "GeneralFight"))
+    monkeypatch.setattr(combat, "_correct_role_from_field", scan)
+    return combat, scan
+
+
+def test_a_named_starter_is_not_recognized_again_at_entry(monkeypatch):
+    """2026-12-11 囚笼 c21：进战后先认人花了 6.7 秒（三次盲发普攻，各带一次 OCR 和一次模型），认完才开始找逆冕。
+
+    预设编队发布的实名色位，场上认人改不了名单（只改 GeneralFight 占位），囚笼站场和轮切都直接去找逆冕的 QTE。
+    """
+    for profile in (None, InverseCrownProfile(enabled=True, scene="single"),
+                    InverseCrownProfile(enabled=True, scene="rotation")):
+        combat, scan = _load_published_team(monkeypatch, profile=profile)
+
+        assert combat.load_team() is True
+
+        assert scan.call_count == 0 and combat.current_role_name == "通用作战"
+        assert combat.slot_identity_confirmed("R") and not combat._rotation_opener_done
+
+
+def test_a_placeholder_starter_is_still_recognized_at_entry(monkeypatch):
+    combat, scan = _load_published_team(monkeypatch, names=None)
+
+    assert combat.load_team() is True and scan.call_count == 1
+    assert not combat.slot_identity_confirmed("R") and combat.current_role_name == "万事·明晰梦"
+
+
+def test_r03_and_protected_input_still_recognize_the_starter_at_entry(monkeypatch):
+    combat, scan = _load_published_team(monkeypatch, roguelike3_identity_required=True)
+    confirm = Mock(return_value="万事·明晰梦")
+    monkeypatch.setattr(combat, "_confirm_entry_field_identity", confirm)
+
+    assert combat.load_team() is True
+
+    assert confirm.call_count == 1 and scan.call_count == 0
+
+    combat, scan = _load_published_team(monkeypatch)
+    monkeypatch.setattr(combat, "is_observation_protected", lambda: True)
+
+    assert combat.load_team() is True and scan.call_count == 1
+
+
 # ---- 离场交给下一位
 
 
@@ -300,6 +465,31 @@ def test_switch_to_a_placeholder_member_keeps_the_lenient_arrival(monkeypatch):
     combat.switch_to_color("R", attacker=combat.roles["B"])
 
     assert attempt.call_args.kwargs["confirmed"] is False
+
+
+def test_a_named_member_is_not_recognized_again_after_the_switch(monkeypatch):
+    """切到位之后那次认人同样只对占位有意义：c21 里逆冕到位后又过了 2.3 秒才开始她的循环。"""
+    combat = _combat(monkeypatch, names=NAMES)
+    monkeypatch.setattr(session_module, "attempt_switch_to_color", Mock(return_value=True))
+    scan = Mock(return_value=("露西亚·逆冕", "InverseCrown"))
+    monkeypatch.setattr(combat, "_correct_role_from_field", scan)
+
+    assert combat.switch_to_color("B", attacker=combat.roles["R"], opening=True)
+
+    assert scan.call_count == 0 and combat.team.current == "B"
+    assert combat.current_role_name == "逆冕"
+
+
+def test_a_placeholder_member_is_still_recognized_after_the_switch(monkeypatch):
+    combat = _combat(monkeypatch)
+    monkeypatch.setattr(session_module, "attempt_switch_to_color", Mock(return_value=True))
+    scan = Mock(return_value=("露西亚·逆冕", "InverseCrown"))
+    monkeypatch.setattr(combat, "_correct_role_from_field", scan)
+
+    assert combat.switch_to_color("B", attacker=combat.roles["R"], opening=True)
+
+    assert scan.call_count == 1 and combat.team.current == "B"
+    assert combat.current_role_name == "露西亚·逆冕"
 
 
 def test_arrival_frame_still_showing_the_dedicated_member_does_not_rewrite_the_roster(monkeypatch):

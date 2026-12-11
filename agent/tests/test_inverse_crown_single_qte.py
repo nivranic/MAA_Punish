@@ -306,17 +306,16 @@ def test_after_the_ultimate_a_lit_portrait_waits_for_the_next_full_ball(monkeypa
     assert role.phase == "ultimate_finish"
 
     observations(monkeypatch, role, [dict(resource_appearance="empty")])
-    role.do_perform()  # the resource reads empty: start again from the opening attacks
-    assert role._single_stage == "opening" and role._single_ball_released_at is None
+    role.do_perform()  # the resource reads empty: start again from the ring, no opening taps (2026-12-11)
+    assert role._single_stage == "ball" and role._single_ball_released_at is None
     assert role._single_qte_armed == {"qte1": True, "qte2": True}  # a new round: both portraits count as untapped
     del state["at"]
-    for _ in range(2):  # opening attack taps, then the ball stage with both rings still lit: held, not tapped
-        role.do_perform()
+    role.do_perform()  # the ball stage with both rings still lit: held, not tapped (the ring reads closed here)
     assert controller.clicks == [UPPER, LOWER]
-    assert _downs(controller) == [ball, skill] + _taps(module._SINGLE_OPENING_ATTACK_TAPS) + [ball]
+    assert _downs(controller) == [ball, skill] + [ball]
     assert role._single_ball_released_at is not None
 
-    role.do_perform()  # the bar read full again: the lit portraits are tapped once more
+    role.do_perform()  # the bar read full: each lit portrait is tapped once more
     role.do_perform()
     assert controller.clicks == [UPPER, LOWER, UPPER, LOWER]
     assert all(len(interval) == 2 for interval in intervals) and not combat.input_scope.blocked

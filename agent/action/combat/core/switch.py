@@ -78,6 +78,8 @@ _DEFAULT_VERIFY_TIMEOUT = 12.0
 _DEFAULT_VERIFY_POLL = 0.05
 _QTE_CLICK_BURST = 3
 CHAR_CHECK_ATTACK_COUNT = 2
+# 切人前确认目标 QTE 还在：最多看几帧（每帧一次模型）。
+_QTE_LOOK_TRIES = 3
 
 
 def blind_attack_click(
@@ -134,16 +136,21 @@ def _recognize_qte(
 
 
 def detect_visible_team_colors(
-    context: Context, image: Any | None = None
+    context: Context, image: Any | None = None, colors: list[str] | None = None
 ) -> list[str]:
     """
     扫描当前可见的换人 QTE，返回 R/B/Y 列表（按屏幕 y 从上到下）。
+
+    ``colors``：只看这些色位。每看一个色位要跑一次 QTE 模型，真机上一次 0.3–1.4 秒。
     """
     if image is None:
         image = capture_frame(context)
 
     candidates: list[tuple[float, str]] = []
-    for color, node in COLOR_TO_QTE_NODE.items():
+    for color in (COLOR_TO_QTE_NODE if colors is None else colors):
+        node = COLOR_TO_QTE_NODE.get(color.upper())
+        if not node:
+            continue
         result = context.run_recognition(node, image)
         if result and result.hit and result.best_result:
             box = result.best_result.box  # type: ignore[attr-defined]
@@ -230,7 +237,15 @@ def attempt_switch_to_color(
         logger.debug("切人到位: %s (%s)", target, target_cls)
         return True
 
+    # QTE 模型会隔几帧漏认一次（2026-12-11 囚笼 c21 真帧回放：蓝键一直在画面上，14 秒里漏了 4 段）。
+    # 漏认就换一帧再看；在这里判失败会让调用方进重试 CD、当前角色照常出招一拍。
     qte_result = _recognize_qte(context, target, image)
+    for _ in range(_QTE_LOOK_TRIES - 1):
+        if qte_result or blocked():
+            break
+        time.sleep(poll_interval)
+        image = capture_frame(context, combat)
+        qte_result = _recognize_qte(context, target, image)
     if not qte_result:
         logger.debug("切人失败: 色位=%s 未识别到 QTE", target)
         return False

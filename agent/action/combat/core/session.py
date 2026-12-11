@@ -389,9 +389,9 @@ class CombatTask:
             self.combat_end()
 
     def ensure_strategy_ready(self, role: BaseRole | None = None) -> None:
-        """Support the normal single-target entry, keeping R03's policy separate."""
+        """Support the on-field loop (single and rotation), keeping R03's policy separate."""
         if self.inverse_crown_profile.enabled and (
-            self.inverse_crown_profile.scene != "single" or self.roguelike3_identity_required
+            not self.inverse_crown_profile.loop_active or self.roguelike3_identity_required
         ):
             raise InverseCrownUnavailable(
                 "strategy_not_ready",
@@ -406,12 +406,20 @@ class CombatTask:
         return role is not None and role.is_input_protected()
 
     def is_inverse_crown_active(self) -> bool:
-        """Apply the standing policy to InverseCrown in the selected team."""
-        if not self.inverse_crown_profile.enabled:
+        """Apply the standing policy to InverseCrown in the selected team.
+
+        轮切场景不算站场：她在场时照常允许切人，大招后由她把场交给下一位。其余已启用的场景保持原来的屏蔽。
+        """
+        if not self.inverse_crown_profile.enabled or self.inverse_crown_profile.scene == "rotation":
             return False
         role = self.get_current_role()
         # Entry recognition stays observation-only until a role is available.
         return role is None or role.requested_cls_name == "InverseCrown"
+
+    def _inverse_crown_rotation(self) -> bool:
+        """这一场逆冕在场走循环、大招后离场：身份闸门不按站场那套拒绝这一场。"""
+        profile = self.inverse_crown_profile
+        return profile.enabled and profile.scene == "rotation"
 
     def _require_field_identity(
         self, role: BaseRole | None, display_name: str, detected_cls: str
@@ -644,13 +652,17 @@ class CombatTask:
         role = self.get_current_role()
         if role is None:
             return
-        if not self.combat_ui_visible:
-            return
         if self._gave_up_reason is not None:
             return
         if self._hp_zero_since is not None:
             return
         if self._should_stop():
+            return
+        if not self.combat_ui_visible:
+            # 暂停键是半透明的，背景一亮模板就漏（2026-12-11 囚笼 c21：开场连漏 4 拍、5 秒）。开场找逆冕只认
+            # 当前帧上的 QTE 图标，图标在就照常切，不等暂停键恢复；别的出招照旧等。
+            if self._opener_pending(role):
+                self._rotation_opener(role)
             return
 
         self.logger.debug(
@@ -672,6 +684,10 @@ class CombatTask:
     # 2026-12-11 囚笼 c18 C 区：第一次尝试 0.6 秒就失败，万事的一拍打了 9.6 秒，下一拍正好到 10 秒窗口的边，
     # 开场随即作废。窗口放到 20 秒，给慢一拍留出再试一次的余量。
     ROTATION_OPENER_WINDOW = 20.0
+    # 开场这么久以内认不到逆冕的 QTE 就只等、每一拍再看，不让当前角色出招；过了就照常出招、下一拍再看。
+    # 2026-12-11 囚笼 c21：QTE 模型会隔几帧漏认一次蓝键（图标在画面上，真帧回放 14 秒里漏了 4 段、最长 3 秒），
+    # 之前只等 3 秒，第一次没认到就把场交给通用脚本，万事的一拍 12–20 秒，逆冕等到万事阵亡才上场。
+    ROTATION_OPENER_WAIT_SECONDS = 10.0
 
     def _team_cls_names(self) -> list[str]:
         return [role.cls_name for role in self.roles.values() if role is not None]
@@ -689,6 +705,31 @@ class CombatTask:
         order = self.ICE_ROTATION
         return order[(order.index(requester.cls_name) + 1) % len(order)]
 
+    def _opener_applies(self, role: BaseRole | None) -> bool:
+        """这一场走不走「开场先换逆冕」：冰队三人、首发不是逆冕、切人没被屏蔽。"""
+        if role is None:
+            return False
+        return not (
+            self.is_switch_disabled() or self.team is None or self.team.is_solo()
+            or not self._ice_rotation_team() or role.cls_name == "InverseCrown"
+        )
+
+    def _opener_pending(self, role: BaseRole) -> bool:
+        return not self._rotation_opener_done and self._opener_applies(role)
+
+    def _named_slot_skips_field_scan(self, color: str) -> bool:
+        """冰队里已发布实名的色位，进战和切到位之后不再对照攻击图标认人。
+
+        ``_correct_role_from_field`` 只会把 GeneralFight 占位改写成专属 cls；实名色位（预设编队）改不了，
+        认不认都按名单打。认一次要先盲发普攻再扫图标，真机上 6–7 秒：2026-12-11 囚笼 c21 进战后 11 秒
+        才去找逆冕的 QTE，切到位后又 2.3 秒才开始她的循环。R03 和受保护的输入（站场的逆冕）照旧认。
+        """
+        if self.roguelike3_identity_required or self.is_observation_protected():
+            return False
+        if self.team is None or self.team.is_solo() or not self._ice_rotation_team():
+            return False
+        return self.slot_identity_confirmed(color)
+
     def _rotation_opener(self, role: BaseRole) -> bool:
         """开场先把逆冕换上来（用户 11-09 录屏囚笼三场：万事只站 0.7 s）。
 
@@ -702,10 +743,7 @@ class CombatTask:
         """
         if self._rotation_opener_done:
             return False
-        if (
-            self.is_switch_disabled() or self.team is None or self.team.is_solo()
-            or not self._ice_rotation_team() or role.cls_name == "InverseCrown"
-        ):
+        if not self._opener_applies(role):
             self._rotation_opener_done = True
             return False
         now = time.monotonic()
@@ -719,11 +757,21 @@ class CombatTask:
             return False
         # 切不了就不去调 request_role_switch：那条路会把当前角色的阶段重置成 idle。
         if not self.can_switch(opening=True):
+            self.logger.debug(
+                "轮切: 开场这一拍不能切人（重试 CD 剩余 %.1fs）", self.switch_retry_cooldown_remaining(),
+            )
             return False
         # 同理，逆冕的 QTE 这一帧不亮也不去调：选不到目标的那条路同样会重置阶段、进重试 CD。
-        if self.choose_switch_color(role, only_cls="InverseCrown") is None:
+        target = self.choose_switch_color(role, only_cls="InverseCrown")
+        if target is None:
+            waited = time.monotonic() - self._rotation_opener_since
+            if waited < self.ROTATION_OPENER_WAIT_SECONDS:
+                self.logger.debug("轮切: 开场第 %.1f 秒没认到逆冕的 QTE，只等", waited)
+                return True
+            self.logger.debug("轮切: 开场第 %.1f 秒没认到逆冕的 QTE，先让当前角色出招", waited)
             return False
-        if self.request_role_switch(role, opening=True, only_cls="InverseCrown"):
+        # 目标已经选过一次；再选一次只是多花一秒多，切人执行自己会在新帧上重新认 QTE。
+        if self.request_role_switch(role, opening=True, only_cls="InverseCrown", target_color=target):
             self._rotation_opener_done = True
             return True
         return False
@@ -784,9 +832,38 @@ class CombatTask:
         if cls_name not in ROLE_CLASS_MAP:
             self.logger.warning("色位 %s 识别为未知策略 %s，保持 %s", key, cls_name, old_cls)
             return
+        if cls_name == "InverseCrown":
+            self._enable_inverse_crown_loop()
         self.logger.info("色位 %s roster 修正: %s -> %s", key, old_cls, cls_name)
         self._set_team_cls_at(key, cls_name)
         self.roles[key] = create_role(self, key, cls_name)
+
+    def _enable_inverse_crown_loop(self) -> None:
+        """名单里没有逆冕、进战后才认出她：这一场也按循环打，不回原状态机。
+
+        用户 2026-12-11：逆冕的旧打法全部换成新的。映射「沿用当前队伍」和带淘汰成员的续打发布的都是占位名单，
+        入口按名单启用不了，这里在把她绑上场时补上。布局校验不过（非触屏、八区没校准）照旧走原状态机。
+        """
+        if self.inverse_crown_profile.enabled or self.roguelike3_identity_required:
+            return
+        # entry.runner 在模块顶层导入本模块，只能用到时再导入。
+        from action.combat.entry.runner import loop_profile_on_calibrated_layout
+
+        profile, reason = loop_profile_on_calibrated_layout(self.context, self.inverse_crown_profile)
+        if reason is not None:
+            self.logger.info("逆冕新打法未启用: %s", reason)
+            return
+        self.inverse_crown_profile = profile
+        if self.input_scope is None:
+            from action.combat.input_control import CombatInputScope
+
+            self.input_scope = CombatInputScope(self.context, self, generation=uuid4().int)
+            if self._give_up_allowed():
+                self.input_scope.give_up_battle = True
+        self.logger.info(
+            "逆冕新打法: 进战后才认出逆冕，在场按循环打，%s",
+            "站场到战斗结束" if profile.scene == "single" else "大招后交给下一位",
+        )
 
     def _blind_attack_tick(self) -> None:
         """角色识别等阻塞流程中周期性盲发普攻（检查角色前连点两次）。"""
@@ -1090,7 +1167,10 @@ class CombatTask:
             require_inverse_crown_identity(role)
             # A missing frame or hidden HUD does not positively identify the
             # controlled character. The future strategy may retry observation.
-            if self.team is None or self.frame is None:
+            if (
+                (self.team is None or self.frame is None)
+                and not self._inverse_crown_rotation()
+            ):
                 self._require_field_identity(role, "未知", GENERIC_CLS_NAME)
         if self.team is None:
             return False
@@ -1099,7 +1179,7 @@ class CombatTask:
             not attack_templates_for_cls(role.cls_name)
             and role.cls_name != GENERIC_CLS_NAME
         ):
-            if protected:
+            if protected and not self._inverse_crown_rotation():
                 self._require_field_identity(role, "未知", GENERIC_CLS_NAME)
             return False
 
@@ -1109,7 +1189,7 @@ class CombatTask:
 
         if not is_dodge_button_visible(self.context, image):
             if protected:
-                if self.inverse_crown_profile.enabled and self.inverse_crown_profile.scene == "single":
+                if self.inverse_crown_profile.loop_active:
                     return self._defer_ordinary_identity_unknown(role)
                 self._require_field_identity(role, "未知", GENERIC_CLS_NAME)
             return False
@@ -1132,13 +1212,15 @@ class CombatTask:
         )
         if protected:
             if display_name == "未知" and (
-                not self.inverse_crown_profile.enabled or self.inverse_crown_profile.scene == "single"
+                not self.inverse_crown_profile.enabled or self.inverse_crown_profile.loop_active
             ):
                 return self._defer_ordinary_identity_unknown(role)
             if self._standing_role_replaced(display_name, detected_cls):
                 return True
-            self._require_field_identity(role, display_name, detected_cls)
-            return False
+            if not self._inverse_crown_rotation():
+                self._require_field_identity(role, display_name, detected_cls)
+                return False
+            # 轮切里逆冕被队友顶下场（或阵亡后游戏交了操作权）：落到下面普通流程认场上的人。
         if detected_cls == role.cls_name or display_name == "未知":
             return False
 
@@ -1299,19 +1381,23 @@ class CombatTask:
                     self.get_current_role(), self.current_role_name, snapshot.current_cls(),
                 )
         else:
-            image = self.frame
-            if image is None:
-                image = self._capture_frame()
             cur = snapshot.current.upper()
-            if self.roguelike3_identity_required:
-                # R03 入场校正：演出遮 HUD 的瞬时未知不在此判负，交由 tick 宽限兜底。
-                display_name = self._confirm_entry_field_identity(cur)
+            if self._named_slot_skips_field_scan(cur):
+                self.logger.info("轮切: 首发色位已实名，进战不认人，直接找逆冕的 QTE")
+                self.current_role_name = resolve_cls_label(snapshot.current_cls())
             else:
-                display_name, _ = self._correct_role_from_field(
-                    cur, self.team.cls_at(cur), image, solo=self.team.is_solo()
-                )
-            if display_name != "未知":
-                self.current_role_name = display_name
+                image = self.frame
+                if image is None:
+                    image = self._capture_frame()
+                if self.roguelike3_identity_required:
+                    # R03 入场校正：演出遮 HUD 的瞬时未知不在此判负，交由 tick 宽限兜底。
+                    display_name = self._confirm_entry_field_identity(cur)
+                else:
+                    display_name, _ = self._correct_role_from_field(
+                        cur, self.team.cls_at(cur), image, solo=self.team.is_solo()
+                    )
+                if display_name != "未知":
+                    self.current_role_name = display_name
 
         self.current_field_since = time.monotonic()
         return True
@@ -1366,8 +1452,16 @@ class CombatTask:
             others = self.team.other_filled_colors()
             return others[0] if others else None
 
-        qte_colors = set(
-            self.combat_check.detect_qte_colors(self.context, self)
+        # 只在这个类名的成员里找时，QTE 模型也只看它的色位：真机上每看一个色位 0.3–1.4 秒
+        # （2026-12-11 囚笼 c21：开场三个都看要 3.2 秒，看到蓝键时已经过了两秒多）。
+        wanted = list(self.team.other_filled_colors())
+        if only_cls is not None:
+            wanted = [
+                color for color in wanted
+                if (member := self.roles.get(color)) is not None and member.cls_name == only_cls
+            ]
+        qte_colors = (
+            set(self.combat_check.detect_qte_colors(self.context, self, wanted)) if wanted else set()
         )
         now = time.monotonic()
         candidates: list[str] = []
@@ -1427,10 +1521,12 @@ class CombatTask:
 
     def request_role_switch(
         self, requester: BaseRole, *, opening: bool = False, only_cls: str | None = None,
+        target_color: str | None = None,
     ) -> bool:
         """切人统一入口：由 BaseRole.perform(switch) 或 switch_next() 调用。
 
         ``opening``：开场的定向换人（逆冕先上）不等站场时长。``only_cls``：只切这个类名的成员。
+        ``target_color``：调用方已经选好的目标色位，不再选第二次。
         """
         from_name = resolve_cls_label(requester.cls_name)
         if self.is_switch_disabled():
@@ -1457,7 +1553,8 @@ class CombatTask:
             requester.on_switch_failed()
             return False
 
-        target_color = self.choose_switch_color(requester, only_cls=only_cls)
+        if target_color is None:
+            target_color = self.choose_switch_color(requester, only_cls=only_cls)
         if not target_color:
             self.logger.info(
                 "切人跳过 [%s @%s]: 无可用 QTE 目标",
@@ -1667,16 +1764,20 @@ class CombatTask:
                 outgoing,
                 self.switch_cooldown,
             )
-        image = self.frame
-        if image is None:
-            image = self._capture_frame()
-        display_name, target_cls = self._correct_role_from_field(
-            target, self.team.cls_at(target), image
-        )
+        if self._named_slot_skips_field_scan(target):
+            self.logger.debug("轮切: %s 色位已实名，切到位后不再认人", target)
+            self.current_role_name = resolve_cls_label(self.team.cls_at(target))
+        else:
+            image = self.frame
+            if image is None:
+                image = self._capture_frame()
+            display_name, target_cls = self._correct_role_from_field(
+                target, self.team.cls_at(target), image
+            )
+            if display_name != "未知":
+                self.current_role_name = display_name
         self.team.current = target
         self.current_field_since = now
-        if display_name != "未知":
-            self.current_role_name = display_name
         target_role = self.roles.get(target)
         if target_role is not None:
             target_role.reset_state()
