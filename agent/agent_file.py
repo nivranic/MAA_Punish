@@ -13,6 +13,7 @@ from action.basics.AuditPurchase import AuditPurchase
 from action.basics.AuditPurchaseReconcile import AuditPurchaseReconcile
 from action.basics.ClickAnchor import ClickAnchor
 from action.activity.PixelSnack import PixelSnack
+from action.activity.StorySkip import StorySkip
 from action.basics.ScopedRecovery import ScopedRecovery
 from action.basics.combat_start_failure import CombatStartFailure
 from action.basics.r03_unconfirmed_settlement import R03UnconfirmedSettlement
@@ -221,4 +222,9 @@ class Agent_PresetTeamRoster(PresetTeamRoster):
 
 @AgentServer.custom_action("PixelSnack")
 class Agent_PixelSnack(PixelSnack):
+    pass
+
+
+@AgentServer.custom_action("StorySkip")
+class Agent_StorySkip(StorySkip):
     pass

@@ -1,0 +1,172 @@
+{
+    // 流光抛诸寰宇主线剧情（2026-12-16 实机取证）。
+    // 主界面右上流光卡 [1150,230] → 星图总览 → 底部「流光抛诸寰宇」卡 [720,620]
+    // → 主线页（44 流光抛诸寰宇，关卡成就 0/9、通关数量 x/30）
+    // → 左下播放键 [385,535] 弹出 44-x 章节面板 →「播放剧情」[925,455] 进剧情。
+    // 剧情内右上「跳过」[1120,44] → 确认框「跳过剧情」[1050,608] → 回章节面板，通关数量 +1。
+    // 逐章循环交给 Custom 动作 StorySkip（agent/action/activity/StorySkip.py）。
+    // 这套节点还没接进「活动领取」默认链，等真机整轮跑通再挂。
+    "流光_入口": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1150,
+                    230
+                ]
+            }
+        },
+        "post_delay": 7000,
+        "next": [
+            "流光_主线卡"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "流光_主线卡": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    720,
+                    620
+                ]
+            }
+        },
+        "post_delay": 7000,
+        "next": [
+            "流光_章节面板"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "流光_章节面板": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    385,
+                    535
+                ]
+            }
+        },
+        "post_delay": 6000,
+        "next": [
+            "流光_播放剧情"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "流光_播放剧情": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    840,
+                    420,
+                    240,
+                    80
+                ],
+                "expected": [
+                    "播放剧情"
+                ]
+            }
+        },
+        "timeout": 8000,
+        "action": {
+            "type": "DoNothing"
+        }
+    },
+    "流光_跳过按钮": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1020,
+                    20,
+                    180,
+                    50
+                ],
+                "expected": [
+                    "跳过"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        }
+    },
+    "流光_跳过确认": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    570,
+                    250,
+                    80
+                ],
+                "expected": [
+                    "跳过剧情"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        }
+    },
+    "流光_过章": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "StorySkip",
+                "custom_action_param": {
+                    "max_chapters": 9
+                }
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "流光_回主界面"
+        ],
+        "on_error": [
+            "流光_回主界面"
+        ]
+    },
+    "流光_回主界面": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    258,
+                    37
+                ]
+            }
+        },
+        "post_delay": 5000,
+        "next": [
+            "活动_完成"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    }
+}

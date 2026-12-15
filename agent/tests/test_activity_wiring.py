@@ -21,6 +21,7 @@ ACTIVITY_FILES = [
     "Activity/Dream.jsonc",
     "Activity/Playtest.jsonc",
     "Activity/Pixel.jsonc",
+    "Activity/Story.jsonc",
 ]
 LANGUAGES = ["zh_cn", "zh_tw", "ja_jp", "en_us"]
 KEYS = [
@@ -33,7 +34,7 @@ KEYS = [
     "case.活动_目标.仅魇愿失衡",
 ]
 REF_PREFIX = re.compile(r"^(?:\[[^\]]*\]\s*)+")
-OURS_PREFIXES = ("活动", "魇愿", "筑梦", "试玩", "像素")
+OURS_PREFIXES = ("活动", "魇愿", "筑梦", "试玩", "像素", "流光")
 
 
 def _load_nodes(pipe):
