@@ -1,0 +1,402 @@
+{
+    // 筑梦大亨（2026-12-16 实拍）。入口不在活动中心列表里，要走主界面「战斗」→「限定开放」卡片网格。
+    // 主界面战斗 [1120,265] → 限时活动大图 [1050,300] → 限定开放网格；卡片横向可拖，
+    // 魇愿失衡约 [335,410]、筑梦大亨约 [690,410]、像素嚼嚼乐约 [1040,410]，位置随滑动变化，所以用 OCR 找文字。
+    // 主页：左上「返回」[131,37]，左下「设计蓝图」[150,630]、「建设订单」[222,630]，右下「开始筑梦」[1045,655]。
+    // 建设订单开的是任务面板：左「每日任务」/「成就任务」，达成条件的一条有「领取」按钮，领完变灰「已领取」；
+    // 成就任务目前全部未完成。领取按钮用 ^领取$ 精确匹配，避免把「已领取」当成可领。
+    "筑梦_入口": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1117,
+                    362
+                ]
+            }
+        },
+        "post_delay": 8000,
+        "next": [
+            "筑梦_战斗面板"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "筑梦_战斗面板": {
+        // 主界面「战斗」进的是挑战页，底栏有「战斗面板」字样；右侧流光大图点进去是「限定开放」网格。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    60,
+                    655,
+                    220,
+                    55
+                ],
+                "expected": [
+                    "战斗面板"
+                ]
+            }
+        },
+        "timeout": 15000,
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1050,
+                    300
+                ]
+            }
+        },
+        "post_delay": 8000,
+        "next": [
+            "筑梦_总览"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "筑梦_总览": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    70,
+                    90,
+                    260,
+                    70
+                ],
+                "expected": [
+                    "限定开放"
+                ]
+            }
+        },
+        "timeout": 15000,
+        "max_hit": 8,
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "筑梦_找卡片"
+        ],
+        "on_error": [
+            "筑梦_右滑"
+        ]
+    },
+    "筑梦_找卡片": {
+        // 卡片网格一屏放不下五张，逐屏右滑找「筑梦大亨」；max_hit 防止无限滑。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    60,
+                    300,
+                    1160,
+                    260
+                ],
+                "expected": [
+                    "筑梦大亨"
+                ]
+            }
+        },
+        "max_hit": 6,
+        "timeout": 2500,
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "筑梦_选卡片"
+        ],
+        "on_error": [
+            "筑梦_右滑"
+        ]
+    },
+    "筑梦_右滑": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "max_hit": 6,
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1100,
+                    410
+                ],
+                "end": [
+                    420,
+                    410
+                ],
+                "duration": 800
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "筑梦_总览"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "筑梦_选卡片": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    60,
+                    300,
+                    1160,
+                    260
+                ],
+                "expected": [
+                    "筑梦大亨"
+                ]
+            }
+        },
+        "timeout": 3000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 8000,
+        "next": [
+            "筑梦_主页"
+        ],
+        "on_error": [
+            "筑梦_回退"
+        ]
+    },
+    "筑梦_主页": {
+        // 主页右下角「开始筑梦」是好认的锚点；进页面先点左下「建设订单」。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    600,
+                    340,
+                    90
+                ],
+                "expected": [
+                    "开始筑梦"
+                ]
+            }
+        },
+        "timeout": 20000,
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    222,
+                    630
+                ]
+            }
+        },
+        "post_delay": 5000,
+        "next": [
+            "筑梦_任务面板"
+        ],
+        "on_error": [
+            "筑梦_回退"
+        ]
+    },
+    "筑梦_任务面板": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    90,
+                    170,
+                    200,
+                    90
+                ],
+                "expected": [
+                    "每日任务"
+                ]
+            }
+        },
+        "timeout": 15000,
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "筑梦_领取1"
+        ],
+        "on_error": [
+            "筑梦_关闭"
+        ]
+    },
+    "筑梦_领取1": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    120,
+                    320,
+                    540
+                ],
+                "expected": [
+                    "^领取$",
+                    "^領取$"
+                ]
+            }
+        },
+        "timeout": 2000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2500,
+        "next": [
+            "筑梦_领取2"
+        ],
+        "on_error": [
+            "筑梦_关闭"
+        ]
+    },
+    "筑梦_领取2": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    120,
+                    320,
+                    540
+                ],
+                "expected": [
+                    "^领取$",
+                    "^領取$"
+                ]
+            }
+        },
+        "timeout": 2000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2500,
+        "next": [
+            "筑梦_领取3"
+        ],
+        "on_error": [
+            "筑梦_关闭"
+        ]
+    },
+    "筑梦_领取3": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    120,
+                    320,
+                    540
+                ],
+                "expected": [
+                    "^领取$",
+                    "^領取$"
+                ]
+            }
+        },
+        "timeout": 2000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2500,
+        "next": [
+            "筑梦_关闭"
+        ],
+        "on_error": [
+            "筑梦_关闭"
+        ]
+    },
+    "筑梦_关闭": {
+        // 任务面板右上角红叉关闭，回筑梦主页。
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1213,
+                    140
+                ]
+            }
+        },
+        "post_delay": 4000,
+        "next": [
+            "筑梦_回退"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "筑梦_回退": {
+        // 筑梦主页只有「返回」[131,37] → 限定开放网格 [120,37] → 战斗面板「主界面」[325,37]。
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    131,
+                    37
+                ]
+            }
+        },
+        "post_delay": 4000,
+        "next": [
+            "筑梦_回退2"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "筑梦_回退2": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    120,
+                    37
+                ]
+            }
+        },
+        "post_delay": 4000,
+        "next": [
+            "筑梦_回退3"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "筑梦_回退3": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    325,
+                    37
+                ]
+            }
+        },
+        "post_delay": 4000,
+        "next": [
+            "活动_完成"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    }
+}

@@ -18,6 +18,7 @@ ACTIVITY_FILES = [
     "Activity/TimeTrace.jsonc",
     "Activity/Trial.jsonc",
     "Activity/Nightmare.jsonc",
+    "Activity/Dream.jsonc",
 ]
 LANGUAGES = ["zh_cn", "zh_tw", "ja_jp", "en_us"]
 KEYS = [
@@ -30,7 +31,7 @@ KEYS = [
     "case.活动_目标.仅魇愿失衡",
 ]
 REF_PREFIX = re.compile(r"^(?:\[[^\]]*\]\s*)+")
-OURS_PREFIXES = ("活动", "魇愿")
+OURS_PREFIXES = ("活动", "魇愿", "筑梦")
 
 
 def _load_nodes(pipe):
@@ -98,6 +99,7 @@ def test_all_activity_references_resolve_and_fail_open():
     assert nodes["活动_尽心_返回"]["action"]["param"]["target"] == [258, 37]
     assert nodes["活动_尽心_返回"]["next"][0] == "魇愿_入口"
     assert "魇愿_入口" in nodes["活动_主界面检查"]["next"]
+    assert nodes["魇愿_返回主界面"]["next"][0] == "筑梦_入口"
 
 
 def test_activity_nodes_do_not_touch_daily_admission():
@@ -129,12 +131,15 @@ def test_option_cases_cover_targets():
     assert cases["仅时轨迹记"]["pipeline_override"] == {
         "活动_尽心_入口": {"enabled": False},
         "魇愿_入口": {"enabled": False},
+        "筑梦_入口": {"enabled": False},
     }
     assert cases["仅尽心者尽美"]["pipeline_override"] == {
         "活动_时轨迹记_入口": {"enabled": False},
         "魇愿_入口": {"enabled": False},
+        "筑梦_入口": {"enabled": False},
     }
     assert cases["仅魇愿失衡"]["pipeline_override"] == {
         "活动_时轨迹记_入口": {"enabled": False},
         "活动_尽心_入口": {"enabled": False},
+        "筑梦_入口": {"enabled": False},
     }
