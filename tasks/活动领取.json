@@ -36,6 +36,9 @@
                         },
                         "筑梦_入口": {
                             "enabled": false
+                        },
+                        "试玩_入口": {
+                            "enabled": false
                         }
                     },
                     "label": "$case.活动_目标.仅时轨迹记"
@@ -51,6 +54,9 @@
                         },
                         "筑梦_入口": {
                             "enabled": false
+                        },
+                        "试玩_入口": {
+                            "enabled": false
                         }
                     },
                     "label": "$case.活动_目标.仅尽心者尽美"
@@ -65,6 +71,9 @@
                             "enabled": false
                         },
                         "筑梦_入口": {
+                            "enabled": false
+                        },
+                        "试玩_入口": {
                             "enabled": false
                         }
                     },

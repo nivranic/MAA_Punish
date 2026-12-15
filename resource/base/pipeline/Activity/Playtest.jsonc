@@ -1,0 +1,837 @@
+{
+    // 试玩区（2026-12-16 实拍）。活动中心（左侧列表翻到底）→ 揽光一瞬 → 任务行「前往」→ 试玩区。
+    // 试玩区四张卡：秘龙驰星 [400,330]、焰血裁决 [630,330]（已完成，跳过）、霜尘拥月 [855,330]、揽光一瞬 [1080,330]。
+    // 卡片 → 详情页（右下「进入试玩」[1113,633]）→ 编队页（右下「作战开始」[1100,668]）→ 两波小怪，
+    // 血量 9166，第 1 波打完左上会出现「关卡完成 点击特殊按键即可结束体验关」，点右侧圆钮 [1005,385] 直接结算；
+    // 结算页「战后结算 / 获得奖励」，右下「退出」[1170,667] 离开。
+    "试玩_入口": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    270,
+                    420
+                ]
+            }
+        },
+        "post_delay": 6000,
+        "next": [
+            "试玩_列表底"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_列表底": {
+        // 活动中心会记住上次选中的活动，先把左侧列表翻到底，「揽光一瞬」在列表末尾附近。
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    150,
+                    560
+                ],
+                "end": [
+                    150,
+                    260
+                ],
+                "duration": 600
+            }
+        },
+        "post_delay": 1200,
+        "next": [
+            "试玩_列表底2"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_列表底2": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    150,
+                    560
+                ],
+                "end": [
+                    150,
+                    260
+                ],
+                "duration": 600
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "试玩_列表底3"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_列表底3": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    150,
+                    560
+                ],
+                "end": [
+                    150,
+                    260
+                ],
+                "duration": 600
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "试玩_选揽光"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_选揽光": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    60,
+                    100,
+                    220,
+                    560
+                ],
+                "expected": [
+                    "揽光一瞬"
+                ]
+            }
+        },
+        "timeout": 8000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 3000,
+        "next": [
+            "试玩_前往"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_前往": {
+        // 揽光一瞬面板里那条任务行右下的「前往」，和页脚那个「前往」区分开，ROI 只框任务行。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1030,
+                    575,
+                    200,
+                    70
+                ],
+                "expected": [
+                    "前往"
+                ]
+            }
+        },
+        "timeout": 15000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 9000,
+        "next": [
+            "试玩_区页"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_区页": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    200,
+                    80,
+                    320,
+                    60
+                ],
+                "expected": [
+                    "试玩区"
+                ]
+            }
+        },
+        "timeout": 15000,
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "试玩_卡片1"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_关卡完成": {
+        // 只给 CombatRunner 的 combat_exit_nodes 用，识别试玩关的完成提示。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    30,
+                    370,
+                    380,
+                    50
+                ],
+                "expected": [
+                    "关卡完成"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        }
+    },
+    "试玩_卡片1": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    400,
+                    330
+                ]
+            }
+        },
+        "post_delay": 8000,
+        "next": [
+            "试玩_详情1"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_详情1": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    950,
+                    600,
+                    330,
+                    100
+                ],
+                "expected": [
+                    "进入试玩"
+                ]
+            }
+        },
+        "timeout": 12000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 12000,
+        "next": [
+            "试玩_编队1"
+        ],
+        "on_error": [
+            "试玩_回区3"
+        ]
+    },
+    "试玩_编队1": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    620,
+                    380,
+                    100
+                ],
+                "expected": [
+                    "作战开始"
+                ]
+            }
+        },
+        "timeout": 20000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 15000,
+        "next": [
+            "试玩_战斗1"
+        ],
+        "on_error": [
+            "试玩_回区3"
+        ]
+    },
+    "试玩_战斗1": {
+        // 试玩关打完第一波，左上会出现「关卡完成 点击特殊按键即可结束体验关」；
+        // 把它挂进 combat_exit_nodes，CombatRunner 见到这行字就收手，交给下一步点特殊键结算。
+        "attach": {
+            "combat_exit_nodes": [
+                "试玩_关卡完成"
+            ]
+        },
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    1090,
+                    0,
+                    190,
+                    100
+                ],
+                "template": [
+                    "战斗/战斗中.png",
+                    "战斗/战斗中2.png"
+                ],
+                "green_mask": true,
+                "threshold": 0.7
+            }
+        },
+        "timeout": 180000,
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CombatRunner"
+            }
+        },
+        "next": [
+            "试玩_结束1"
+        ],
+        "on_error": [
+            "试玩_结束1"
+        ]
+    },
+    "试玩_结束1": {
+        // 试玩关打完第一波就会提示「关卡完成 点击特殊按键即可结束体验关」，点右侧圆钮直接进结算。
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1005,
+                    385
+                ]
+            }
+        },
+        "post_delay": 6000,
+        "next": [
+            "试玩_结算1"
+        ],
+        "on_error": [
+            "试玩_回区3"
+        ]
+    },
+    "试玩_结算1": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    520,
+                    15,
+                    240,
+                    70
+                ],
+                "expected": [
+                    "战后结算"
+                ]
+            }
+        },
+        "timeout": 20000,
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1170,
+                    667
+                ]
+            }
+        },
+        "post_delay": 6000,
+        "next": [
+            "试玩_回区3"
+        ],
+        "on_error": [
+            "试玩_回区3"
+        ]
+    },
+    "试玩_回区3": {
+        // 结算「退出」之后一般回到试玩区；不在就再点一次左上「返回」。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    200,
+                    80,
+                    320,
+                    60
+                ],
+                "expected": [
+                    "试玩区"
+                ]
+            }
+        },
+        "timeout": 8000,
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "试玩_卡片3"
+        ],
+        "on_error": [
+            "试玩_退一步3"
+        ]
+    },
+    "试玩_退一步3": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    110,
+                    37
+                ]
+            }
+        },
+        "post_delay": 4000,
+        "next": [
+            "试玩_卡片3"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_卡片3": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    855,
+                    330
+                ]
+            }
+        },
+        "post_delay": 8000,
+        "next": [
+            "试玩_详情3"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_详情3": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    950,
+                    600,
+                    330,
+                    100
+                ],
+                "expected": [
+                    "进入试玩"
+                ]
+            }
+        },
+        "timeout": 12000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 12000,
+        "next": [
+            "试玩_编队3"
+        ],
+        "on_error": [
+            "试玩_回区4"
+        ]
+    },
+    "试玩_编队3": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    620,
+                    380,
+                    100
+                ],
+                "expected": [
+                    "作战开始"
+                ]
+            }
+        },
+        "timeout": 20000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 15000,
+        "next": [
+            "试玩_战斗3"
+        ],
+        "on_error": [
+            "试玩_回区4"
+        ]
+    },
+    "试玩_战斗3": {
+        "attach": {
+            "combat_exit_nodes": [
+                "试玩_关卡完成"
+            ]
+        },
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    1090,
+                    0,
+                    190,
+                    100
+                ],
+                "template": [
+                    "战斗/战斗中.png",
+                    "战斗/战斗中2.png"
+                ],
+                "green_mask": true,
+                "threshold": 0.7
+            }
+        },
+        "timeout": 180000,
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CombatRunner"
+            }
+        },
+        "next": [
+            "试玩_结束3"
+        ],
+        "on_error": [
+            "试玩_结束3"
+        ]
+    },
+    "试玩_结束3": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1005,
+                    385
+                ]
+            }
+        },
+        "post_delay": 6000,
+        "next": [
+            "试玩_结算3"
+        ],
+        "on_error": [
+            "试玩_回区4"
+        ]
+    },
+    "试玩_结算3": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    520,
+                    15,
+                    240,
+                    70
+                ],
+                "expected": [
+                    "战后结算"
+                ]
+            }
+        },
+        "timeout": 20000,
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1170,
+                    667
+                ]
+            }
+        },
+        "post_delay": 6000,
+        "next": [
+            "试玩_回区4"
+        ],
+        "on_error": [
+            "试玩_回区4"
+        ]
+    },
+    "试玩_回区4": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    200,
+                    80,
+                    320,
+                    60
+                ],
+                "expected": [
+                    "试玩区"
+                ]
+            }
+        },
+        "timeout": 8000,
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "试玩_卡片4"
+        ],
+        "on_error": [
+            "试玩_退一步4"
+        ]
+    },
+    "试玩_退一步4": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    110,
+                    37
+                ]
+            }
+        },
+        "post_delay": 4000,
+        "next": [
+            "试玩_卡片4"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_卡片4": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1080,
+                    330
+                ]
+            }
+        },
+        "post_delay": 8000,
+        "next": [
+            "试玩_详情4"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_详情4": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    950,
+                    600,
+                    330,
+                    100
+                ],
+                "expected": [
+                    "进入试玩"
+                ]
+            }
+        },
+        "timeout": 12000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 12000,
+        "next": [
+            "试玩_编队4"
+        ],
+        "on_error": [
+            "试玩_回主界面"
+        ]
+    },
+    "试玩_编队4": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    620,
+                    380,
+                    100
+                ],
+                "expected": [
+                    "作战开始"
+                ]
+            }
+        },
+        "timeout": 20000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 15000,
+        "next": [
+            "试玩_战斗4"
+        ],
+        "on_error": [
+            "试玩_回主界面"
+        ]
+    },
+    "试玩_战斗4": {
+        "attach": {
+            "combat_exit_nodes": [
+                "试玩_关卡完成"
+            ]
+        },
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    1090,
+                    0,
+                    190,
+                    100
+                ],
+                "template": [
+                    "战斗/战斗中.png",
+                    "战斗/战斗中2.png"
+                ],
+                "green_mask": true,
+                "threshold": 0.7
+            }
+        },
+        "timeout": 180000,
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CombatRunner"
+            }
+        },
+        "next": [
+            "试玩_结束4"
+        ],
+        "on_error": [
+            "试玩_结束4"
+        ]
+    },
+    "试玩_结束4": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1005,
+                    385
+                ]
+            }
+        },
+        "post_delay": 6000,
+        "next": [
+            "试玩_结算4"
+        ],
+        "on_error": [
+            "试玩_回主界面"
+        ]
+    },
+    "试玩_结算4": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    520,
+                    15,
+                    240,
+                    70
+                ],
+                "expected": [
+                    "战后结算"
+                ]
+            }
+        },
+        "timeout": 20000,
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1170,
+                    667
+                ]
+            }
+        },
+        "post_delay": 6000,
+        "next": [
+            "试玩_回主界面"
+        ],
+        "on_error": [
+            "试玩_回主界面"
+        ]
+    },
+    "试玩_回主界面": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    180,
+                    10,
+                    320,
+                    60
+                ],
+                "expected": [
+                    "主界面"
+                ]
+            }
+        },
+        "timeout": 10000,
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    258,
+                    37
+                ]
+            }
+        },
+        "post_delay": 4000,
+        "next": [
+            "活动_完成"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    }
+}
