@@ -1,0 +1,298 @@
+{
+    // 像素嚼嚼乐（流光活动里的实时小游戏）。2026-12-16 凌晨取证：
+    // 活动中心 → 像素嚼嚼乐 → 前往 → 关卡选择（01 已解锁、02 锁「通关前置关卡」）→ 关卡弹窗
+    // （回收像素豆 7/9/12）→ 右下「开始游戏」[630,570] → 俯视像素地图。
+    // 地图内 HUD：左上生命值 5 贝壳 + 像素豆计数，左下虚拟摇杆圆心约 [200,565] 半径 90。
+    // 游戏内「返回」[110,37] → 暂停弹窗「是否中止游玩进程」→ 中止游玩 [505,467] / 重新挑战 [760,467]。
+    // 实际行走交给 Custom 动作 PixelSnack（agent/action/activity/PixelSnack.py）。
+    // 注意：这套节点还没在真机上跑通过完整一关，不要接进「活动领取」默认链。
+    "像素_角色": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    0,
+                    110,
+                    1280,
+                    550
+                ],
+                "template": [
+                    "活动/像素/角色.png"
+                ],
+                "threshold": 0.6
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        }
+    },
+    "像素_豆子": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    300,
+                    110,
+                    900,
+                    540
+                ],
+                "template": [
+                    "活动/像素/像素豆.png"
+                ],
+                "threshold": 0.6
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        }
+    },
+    "像素_结束": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    300,
+                    540,
+                    700,
+                    180
+                ],
+                "expected": [
+                    "关卡完成",
+                    "游玩结束",
+                    "确认",
+                    "返回"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        }
+    },
+    "像素_入口": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    270,
+                    420
+                ]
+            }
+        },
+        "post_delay": 6000,
+        "next": [
+            "像素_列表底"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "像素_列表底": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    150,
+                    560
+                ],
+                "end": [
+                    150,
+                    260
+                ],
+                "duration": 600
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "像素_选活动"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "像素_选活动": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    60,
+                    100,
+                    220,
+                    560
+                ],
+                "expected": [
+                    "像素嚼嚼乐"
+                ]
+            }
+        },
+        "timeout": 8000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 3000,
+        "next": [
+            "像素_前往"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "像素_前往": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    60,
+                    200,
+                    1220,
+                    480
+                ],
+                "expected": [
+                    "前往"
+                ]
+            }
+        },
+        "timeout": 15000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 9000,
+        "next": [
+            "像素_关卡01"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "像素_关卡01": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    400,
+                    400
+                ]
+            }
+        },
+        "post_delay": 6000,
+        "next": [
+            "像素_开始游戏"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "像素_开始游戏": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    500,
+                    520,
+                    320,
+                    120
+                ],
+                "expected": [
+                    "开始游戏"
+                ]
+            }
+        },
+        "timeout": 15000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 12000,
+        "next": [
+            "像素_吃豆"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "像素_吃豆": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "PixelSnack",
+                "custom_action_param": {
+                    "character_node": "像素_角色",
+                    "bean_node": "像素_豆子",
+                    "exit_node": "像素_结束",
+                    "center": [
+                        200,
+                        565
+                    ],
+                    "radius": 90,
+                    "budget_ms": 90000,
+                    "step_ms": 350
+                }
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "像素_收尾"
+        ],
+        "on_error": [
+            "像素_收尾"
+        ]
+    },
+    "像素_收尾": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    110,
+                    37
+                ]
+            }
+        },
+        "post_delay": 4000,
+        "next": [
+            "像素_中止"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "像素_中止": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    380,
+                    420,
+                    520,
+                    120
+                ],
+                "expected": [
+                    "中止游玩"
+                ]
+            }
+        },
+        "timeout": 10000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 5000,
+        "next": [
+            "活动_完成"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    }
+}
