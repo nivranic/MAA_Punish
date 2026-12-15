@@ -794,9 +794,10 @@
     "focus.30-17请手动完成": "<span style=\"color:tomato\">Stage 30-17 requires manual play — please take over and complete it now</span>",
     "focus.扫描角色": "Character cache is stale or missing, rescanning now. Please don't touch the game",
     "task.活动领取": "Event Claims",
-    "task.活动领取.description": "<p>Opens the event pages of the current version: walks every chapter of Time Trace and claims unlocked rewards. Diligence is optional and applies a team preset to fight one character challenge (trial stages cost no serum).</p><p>Only Time Trace runs by default. The Diligence challenge is a 20-wave endurance fight — it did not clear in 15 minutes during testing, so bring a preset that can finish it. Start this task from the main screen; a missing entry returns to the main screen and ends without error.</p>",
+    "task.活动领取.description": "<p>Opens the event pages of the current version: walks every chapter of Time Trace and claims unlocked rewards. Nightmare enters stage 01 and fights one battle (the balance page defaults to low difficulty, weights untouched). Diligence is optional and applies a team preset to fight one character challenge (trial stages cost no serum).</p><p>Only Time Trace runs by default. The Diligence challenge is a 20-wave endurance fight — it did not clear in 15 minutes during testing, so bring a preset that can finish it. Start this task from the main screen; a missing entry returns to the main screen and ends without error.</p>",
     "option.活动_目标.label": "Event scope",
     "case.活动_目标.全部": "All (Diligence included, long fight)",
     "case.活动_目标.仅时轨迹记": "Time Trace only",
-    "case.活动_目标.仅尽心者尽美": "Diligence only"
+    "case.活动_目标.仅尽心者尽美": "Diligence only",
+    "case.活动_目标.仅魇愿失衡": "Nightmare only"
 }

@@ -17,6 +17,7 @@ ACTIVITY_FILES = [
     "Activity/Activity_Common.jsonc",
     "Activity/TimeTrace.jsonc",
     "Activity/Trial.jsonc",
+    "Activity/Nightmare.jsonc",
 ]
 LANGUAGES = ["zh_cn", "zh_tw", "ja_jp", "en_us"]
 KEYS = [
@@ -26,8 +27,10 @@ KEYS = [
     "case.活动_目标.全部",
     "case.活动_目标.仅时轨迹记",
     "case.活动_目标.仅尽心者尽美",
+    "case.活动_目标.仅魇愿失衡",
 ]
 REF_PREFIX = re.compile(r"^(?:\[[^\]]*\]\s*)+")
+OURS_PREFIXES = ("活动", "魇愿")
 
 
 def _load_nodes(pipe):
@@ -78,7 +81,7 @@ def test_every_activity_file_loads_and_entry_node_exists():
 
 def test_all_activity_references_resolve_and_fail_open():
     nodes = _load_nodes(PIPE)
-    ours = {name for name in nodes if name.startswith("活动")}
+    ours = {name for name in nodes if name.startswith(OURS_PREFIXES)}
     assert "活动_完成" in ours
     assert nodes["活动_完成"]["next"] == []
     missing = []
@@ -93,13 +96,15 @@ def test_all_activity_references_resolve_and_fail_open():
     # 每个活动子流程都要能回到主界面，不允许把未知页当终点。
     assert "活动_回主界面_接尽心" in nodes["活动_时轨迹记_完成"]["next"]
     assert nodes["活动_尽心_返回"]["action"]["param"]["target"] == [258, 37]
+    assert nodes["活动_尽心_返回"]["next"][0] == "魇愿_入口"
+    assert "魇愿_入口" in nodes["活动_主界面检查"]["next"]
 
 
 def test_activity_nodes_do_not_touch_daily_admission():
     nodes = _load_nodes(PIPE)
     forbidden = {"日常账本准入", "空任务", "重置日常断点"}
     for name in nodes:
-        if not name.startswith("活动"):
+        if not name.startswith(OURS_PREFIXES):
             continue
         refs = set(nodes[name].get("next", [])) | set(nodes[name].get("on_error", []))
         assert forbidden.isdisjoint({REF_PREFIX.sub("", ref) for ref in refs}), name
@@ -119,7 +124,17 @@ def test_option_cases_cover_targets():
     assert option["type"] == "select"
     assert option["default_case"] == "仅时轨迹记"
     cases = {case["name"]: case for case in option["cases"]}
-    assert set(cases) == {"全部", "仅时轨迹记", "仅尽心者尽美"}
+    assert set(cases) == {"全部", "仅时轨迹记", "仅尽心者尽美", "仅魇愿失衡"}
     assert cases["全部"]["pipeline_override"] == {}
-    assert cases["仅时轨迹记"]["pipeline_override"] == {"活动_尽心_入口": {"enabled": False}}
-    assert cases["仅尽心者尽美"]["pipeline_override"] == {"活动_时轨迹记_入口": {"enabled": False}}
+    assert cases["仅时轨迹记"]["pipeline_override"] == {
+        "活动_尽心_入口": {"enabled": False},
+        "魇愿_入口": {"enabled": False},
+    }
+    assert cases["仅尽心者尽美"]["pipeline_override"] == {
+        "活动_时轨迹记_入口": {"enabled": False},
+        "魇愿_入口": {"enabled": False},
+    }
+    assert cases["仅魇愿失衡"]["pipeline_override"] == {
+        "活动_时轨迹记_入口": {"enabled": False},
+        "活动_尽心_入口": {"enabled": False},
+    }

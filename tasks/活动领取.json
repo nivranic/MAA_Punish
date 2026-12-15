@@ -30,6 +30,9 @@
                     "pipeline_override": {
                         "活动_尽心_入口": {
                             "enabled": false
+                        },
+                        "魇愿_入口": {
+                            "enabled": false
                         }
                     },
                     "label": "$case.活动_目标.仅时轨迹记"
@@ -39,9 +42,24 @@
                     "pipeline_override": {
                         "活动_时轨迹记_入口": {
                             "enabled": false
+                        },
+                        "魇愿_入口": {
+                            "enabled": false
                         }
                     },
                     "label": "$case.活动_目标.仅尽心者尽美"
+                },
+                {
+                    "name": "仅魇愿失衡",
+                    "pipeline_override": {
+                        "活动_时轨迹记_入口": {
+                            "enabled": false
+                        },
+                        "活动_尽心_入口": {
+                            "enabled": false
+                        }
+                    },
+                    "label": "$case.活动_目标.仅魇愿失衡"
                 }
             ]
         }
