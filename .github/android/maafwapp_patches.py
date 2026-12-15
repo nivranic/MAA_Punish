@@ -489,6 +489,10 @@ from maafwapp_evidence_patches import EVIDENCE_PATCHES
 
 PATCHES += EVIDENCE_PATCHES
 
+from maafwapp_hotreload_patches import HOTRELOAD_PATCHES
+
+PATCHES += HOTRELOAD_PATCHES
+
 PATCHES += (
     (
         KOTLIN + "MaaFwApp.kt",
