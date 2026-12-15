@@ -338,6 +338,7 @@
         "./tasks/维系者行动.json",
         "./tasks/领取任务.json",
         "./tasks/战令.json",
+        "./tasks/活动领取.json",
         "./tasks/结束游戏.json",
         "./tasks/手动更新角色缓存.json",
         "./tasks/手动更新组件区域.json",

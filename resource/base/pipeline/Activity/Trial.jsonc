@@ -1,0 +1,415 @@
+{
+    // 尽心者尽美：主界面「流光」横幅 → hub → 尽心者尽美 → 星河祈旅（挑战模式）
+    // → 1 角色挑战 → 战斗准备 → 队伍预设 → 使用 → 作战开始 → 战斗 → 结算 → 回主界面。
+    // 试玩关不消耗体力（实拍帧 i/、k/、l/、m/），每轮默认打 1 关。
+    "活动_尽心_入口": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1060,
+                    180,
+                    180,
+                    90
+                ],
+                "expected": [
+                    "流光",
+                    "抛诸寰宇"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 8000,
+        "next": [
+            "活动_尽心_页",
+            "[JumpBack]活动_关闭说明弹框"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "活动_尽心_页": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    40,
+                    185,
+                    340,
+                    85
+                ],
+                "expected": "尽心者尽美"
+            }
+        },
+        "timeout": 15000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 8000,
+        "next": [
+            "活动_尽心_星河",
+            "[JumpBack]活动_关闭说明弹框"
+        ],
+        "on_error": [
+            "活动_回主界面"
+        ]
+    },
+    "活动_尽心_星河": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    300,
+                    420,
+                    320,
+                    80
+                ],
+                "expected": "星河祈旅"
+            }
+        },
+        "timeout": 20000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 8000,
+        "next": [
+            "活动_尽心_就绪"
+        ],
+        "on_error": [
+            "活动_回主界面"
+        ]
+    },
+    "活动_尽心_就绪": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "活动_尽心_挑战模式",
+                    "活动_尽心_角色挑战"
+                ]
+            }
+        },
+        "timeout": 20000,
+        "next": [
+            "活动_尽心_节点"
+        ],
+        "on_error": [
+            "活动_回主界面"
+        ]
+    },
+    "活动_尽心_挑战模式": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    90,
+                    85,
+                    240,
+                    80
+                ],
+                "expected": "挑战模式"
+            }
+        }
+    },
+    "活动_尽心_角色挑战": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    190,
+                    230,
+                    280,
+                    70
+                ],
+                "expected": [
+                    "角色挑战",
+                    "1角色挑战"
+                ]
+            }
+        }
+    },
+    "活动_尽心_节点": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    190,
+                    230,
+                    280,
+                    70
+                ],
+                "expected": [
+                    "角色挑战",
+                    "1角色挑战"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 5000,
+        "next": [
+            "活动_尽心_角色面板"
+        ],
+        "on_error": [
+            "活动_回主界面"
+        ]
+    },
+    "活动_尽心_角色面板": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    700,
+                    10,
+                    340,
+                    120
+                ],
+                "expected": "角色挑战"
+            }
+        },
+        "timeout": 8000,
+        "next": [
+            "活动_尽心_准备"
+        ],
+        "on_error": [
+            "活动_回主界面"
+        ]
+    },
+    "活动_尽心_准备": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    950,
+                    615,
+                    280,
+                    85
+                ],
+                "expected": "战斗准备"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 6000,
+        "next": [
+            "活动_尽心_编队"
+        ],
+        "on_error": [
+            "活动_回主界面"
+        ]
+    },
+    "活动_尽心_编队": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1080,
+                    0,
+                    200,
+                    110
+                ],
+                "expected": [
+                    "队伍",
+                    "预设"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1160,
+                    45
+                ]
+            }
+        },
+        "post_delay": 5000,
+        "next": [
+            "活动_尽心_预设"
+        ],
+        "on_error": [
+            "活动_尽心_作战"
+        ]
+    },
+    "活动_尽心_预设": {
+        // 队伍预设列表第一行，点开后点「使用」把预设套到编队页。
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    150,
+                    155
+                ]
+            }
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_尽心_使用"
+        ]
+    },
+    "活动_尽心_使用": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    950,
+                    630,
+                    300,
+                    70
+                ],
+                "expected": "使用"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 5000,
+        "next": [
+            "活动_尽心_作战"
+        ],
+        "on_error": [
+            "活动_尽心_作战"
+        ]
+    },
+    "活动_尽心_作战": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    960,
+                    620,
+                    300,
+                    100
+                ],
+                "expected": "作战开始"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 5000,
+        "next": [
+            "活动_尽心_战斗中"
+        ],
+        "on_error": [
+            "活动_回主界面"
+        ]
+    },
+    "活动_尽心_战斗中": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    1090,
+                    0,
+                    190,
+                    100
+                ],
+                "template": [
+                    "战斗/战斗中.png",
+                    "战斗/战斗中2.png",
+                    "战斗/战斗中BOSS.png"
+                ],
+                "green_mask": true,
+                "threshold": 0.7
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CombatRunner"
+            }
+        },
+        "timeout": 240000,
+        "next": [
+            "活动_尽心_结算",
+            "活动_尽心_结算兜底"
+        ],
+        "on_error": [
+            "活动_尽心_结算兜底"
+        ]
+    },
+    "活动_尽心_结算": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    300,
+                    540,
+                    700,
+                    180
+                ],
+                "expected": [
+                    "战斗结束",
+                    "点击继续",
+                    "继续",
+                    "确认",
+                    "返回"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 3000,
+        "next": [
+            "活动_尽心_返回"
+        ],
+        "on_error": [
+            "活动_尽心_返回"
+        ]
+    },
+    "活动_尽心_结算兜底": {
+        // 结算页文案不固定时点一次画面中部，只尝试一次，避免误点。
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "max_hit": 1,
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    360
+                ]
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "活动_尽心_返回"
+        ]
+    },
+    "活动_尽心_返回": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "返回主菜单_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    258,
+                    37
+                ]
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "活动_完成"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    }
+}

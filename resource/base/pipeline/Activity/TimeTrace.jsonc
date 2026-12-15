@@ -1,0 +1,837 @@
+{
+    // 时轨迹记：7 章 × 内容页签，观看达标领章节奖励。
+    // 账号当前全部章节已领（2026-12-15 实测），流程先查「已领取」印章，命中直接退出；
+    // 未领完时逐章点开、翻页、尝试点「领取」。领取按钮坐标未单独取证，走 fail-open。
+    "活动_时轨迹记_入口": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    790,
+                    80,
+                    180,
+                    140
+                ],
+                "expected": [
+                    "时轨",
+                    "迹记"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 8000,
+        "next": [
+            "活动_时轨迹记_就绪",
+            "[JumpBack]活动_关闭说明弹框"
+        ],
+        "on_error": [
+            "活动_尽心_入口"
+        ]
+    },
+    "活动_时轨迹记_就绪": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "活动_时轨迹记_标题",
+                    "活动_时轨迹记_观看"
+                ]
+            }
+        },
+        "timeout": 15000,
+        "next": [
+            "活动_时轨迹记_已领取",
+            "活动_时轨迹记_未领完"
+        ],
+        "on_error": [
+            "活动_回主界面"
+        ]
+    },
+    "活动_时轨迹记_标题": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    50,
+                    95,
+                    250,
+                    55
+                ],
+                "expected": "时轨迹记"
+            }
+        }
+    },
+    "活动_时轨迹记_观看": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1040,
+                    40,
+                    160,
+                    55
+                ],
+                "expected": "观看"
+            }
+        }
+    },
+    "活动_时轨迹记_已领取": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    35,
+                    280,
+                    70
+                ],
+                "expected": "已领取"
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "活动_时轨迹记_完成"
+        ]
+    },
+    "活动_时轨迹记_未领完": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "post_delay": 1000,
+        "next": [
+            "活动_时轨迹记_翻页1"
+        ]
+    },
+    // 第 1 章「铸程旅赠」默认选中且标题压在高亮底图上，OCR 读不出（帧回放确认），
+    // 所以未领完分支直接从第 1 章当前页开始翻页。
+    "活动_时轨迹记_翻页1": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    950,
+                    430
+                ],
+                "end": [
+                    400,
+                    430
+                ],
+                "duration": 700
+            }
+        },
+        "post_delay": 1200,
+        "next": [
+            "活动_时轨迹记_领取1"
+        ]
+    },
+    "活动_时轨迹记_领取1": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    600,
+                    380,
+                    110
+                ],
+                "expected": [
+                    "领取",
+                    "領取"
+                ]
+            }
+        },
+        "timeout": 2000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_领奖关闭1"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章2"
+        ]
+    },
+    "活动_时轨迹记_领奖关闭1": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "点击空白处_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    620
+                ]
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "活动_时轨迹记_章2"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章2"
+        ]
+    },
+    "活动_时轨迹记_章2": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    40,
+                    150,
+                    230,
+                    520
+                ],
+                "expected": "同行拾忆"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_翻页2"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章3"
+        ]
+    },
+    "活动_时轨迹记_翻页2": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    950,
+                    430
+                ],
+                "end": [
+                    400,
+                    430
+                ],
+                "duration": 700
+            }
+        },
+        "post_delay": 1200,
+        "next": [
+            "活动_时轨迹记_领取2"
+        ]
+    },
+    "活动_时轨迹记_领取2": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    600,
+                    380,
+                    110
+                ],
+                "expected": [
+                    "领取",
+                    "領取"
+                ]
+            }
+        },
+        "timeout": 2000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_领奖关闭2"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章3"
+        ]
+    },
+    "活动_时轨迹记_领奖关闭2": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "点击空白处_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    620
+                ]
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "活动_时轨迹记_章3"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章3"
+        ]
+    },
+    "活动_时轨迹记_章3": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    40,
+                    150,
+                    230,
+                    520
+                ],
+                "expected": "绮光掠影"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_翻页3"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章4"
+        ]
+    },
+    "活动_时轨迹记_翻页3": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    950,
+                    430
+                ],
+                "end": [
+                    400,
+                    430
+                ],
+                "duration": 700
+            }
+        },
+        "post_delay": 1200,
+        "next": [
+            "活动_时轨迹记_领取3"
+        ]
+    },
+    "活动_时轨迹记_领取3": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    600,
+                    380,
+                    110
+                ],
+                "expected": [
+                    "领取",
+                    "領取"
+                ]
+            }
+        },
+        "timeout": 2000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_领奖关闭3"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章4"
+        ]
+    },
+    "活动_时轨迹记_领奖关闭3": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "点击空白处_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    620
+                ]
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "活动_时轨迹记_章4"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章4"
+        ]
+    },
+    "活动_时轨迹记_章4": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    40,
+                    150,
+                    230,
+                    520
+                ],
+                "expected": "韶景预录"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_翻页4"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章5"
+        ]
+    },
+    "活动_时轨迹记_翻页4": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    950,
+                    430
+                ],
+                "end": [
+                    400,
+                    430
+                ],
+                "duration": 700
+            }
+        },
+        "post_delay": 1200,
+        "next": [
+            "活动_时轨迹记_领取4"
+        ]
+    },
+    "活动_时轨迹记_领取4": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    600,
+                    380,
+                    110
+                ],
+                "expected": [
+                    "领取",
+                    "領取"
+                ]
+            }
+        },
+        "timeout": 2000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_领奖关闭4"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章5"
+        ]
+    },
+    "活动_时轨迹记_领奖关闭4": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "点击空白处_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    620
+                ]
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "活动_时轨迹记_章5"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章5"
+        ]
+    },
+    "活动_时轨迹记_章5": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    40,
+                    150,
+                    230,
+                    520
+                ],
+                "expected": "新阶初启"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_翻页5"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章6"
+        ]
+    },
+    "活动_时轨迹记_翻页5": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    950,
+                    430
+                ],
+                "end": [
+                    400,
+                    430
+                ],
+                "duration": 700
+            }
+        },
+        "post_delay": 1200,
+        "next": [
+            "活动_时轨迹记_领取5"
+        ]
+    },
+    "活动_时轨迹记_领取5": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    600,
+                    380,
+                    110
+                ],
+                "expected": [
+                    "领取",
+                    "領取"
+                ]
+            }
+        },
+        "timeout": 2000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_领奖关闭5"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章6"
+        ]
+    },
+    "活动_时轨迹记_领奖关闭5": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "点击空白处_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    620
+                ]
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "活动_时轨迹记_章6"
+        ],
+        "on_error": [
+            "活动_时轨迹记_章6"
+        ]
+    },
+    "活动_时轨迹记_章6": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    40,
+                    150,
+                    230,
+                    520
+                ],
+                "expected": [
+                    "临现",
+                    "视界",
+                    "收项",
+                    "运用"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_翻页6"
+        ],
+        "on_error": [
+            "活动_时轨迹记_上滑"
+        ]
+    },
+    "活动_时轨迹记_翻页6": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    950,
+                    430
+                ],
+                "end": [
+                    400,
+                    430
+                ],
+                "duration": 700
+            }
+        },
+        "post_delay": 1200,
+        "next": [
+            "活动_时轨迹记_领取6"
+        ]
+    },
+    "活动_时轨迹记_领取6": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    600,
+                    380,
+                    110
+                ],
+                "expected": [
+                    "领取",
+                    "領取"
+                ]
+            }
+        },
+        "timeout": 2000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_领奖关闭6"
+        ],
+        "on_error": [
+            "活动_时轨迹记_上滑"
+        ]
+    },
+    "活动_时轨迹记_领奖关闭6": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "点击空白处_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    620
+                ]
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "活动_时轨迹记_上滑"
+        ],
+        "on_error": [
+            "活动_时轨迹记_上滑"
+        ]
+    },
+    "活动_时轨迹记_上滑": {
+        // 第 7 章「未来规划」在折叠区外，先把左列向上滑一段。
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    130,
+                    430
+                ],
+                "end": [
+                    130,
+                    220
+                ],
+                "duration": 600
+            }
+        },
+        "post_delay": 1200,
+        "next": [
+            "活动_时轨迹记_章7"
+        ]
+    },
+    "活动_时轨迹记_章7": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    40,
+                    150,
+                    230,
+                    520
+                ],
+                "expected": [
+                    "未来",
+                    "规划"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_翻页7"
+        ],
+        "on_error": [
+            "活动_时轨迹记_完成"
+        ]
+    },
+    "活动_时轨迹记_翻页7": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    950,
+                    430
+                ],
+                "end": [
+                    400,
+                    430
+                ],
+                "duration": 700
+            }
+        },
+        "post_delay": 1200,
+        "next": [
+            "活动_时轨迹记_领取7"
+        ]
+    },
+    "活动_时轨迹记_领取7": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    900,
+                    600,
+                    380,
+                    110
+                ],
+                "expected": [
+                    "领取",
+                    "領取"
+                ]
+            }
+        },
+        "timeout": 2000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "next": [
+            "活动_时轨迹记_领奖关闭7"
+        ],
+        "on_error": [
+            "活动_时轨迹记_完成"
+        ]
+    },
+    "活动_时轨迹记_领奖关闭7": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "点击空白处_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    620
+                ]
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "活动_时轨迹记_完成"
+        ],
+        "on_error": [
+            "活动_时轨迹记_完成"
+        ]
+    },
+    "活动_时轨迹记_完成": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "活动_回主界面_接尽心"
+        ]
+    }
+}

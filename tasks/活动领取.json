@@ -1,0 +1,49 @@
+{
+    "task": [
+        {
+            "name": "活动领取",
+            "group": [
+                "tools"
+            ],
+            "default_check": false,
+            "entry": "活动领取",
+            "option": [
+                "活动_目标"
+            ],
+            "description": "$task.活动领取.description",
+            "label": "$task.活动领取"
+        }
+    ],
+    "option": {
+        "活动_目标": {
+            "label": "$option.活动_目标.label",
+            "type": "select",
+            "default_case": "仅时轨迹记",
+            "cases": [
+                {
+                    "name": "全部",
+                    "pipeline_override": {},
+                    "label": "$case.活动_目标.全部"
+                },
+                {
+                    "name": "仅时轨迹记",
+                    "pipeline_override": {
+                        "活动_尽心_入口": {
+                            "enabled": false
+                        }
+                    },
+                    "label": "$case.活动_目标.仅时轨迹记"
+                },
+                {
+                    "name": "仅尽心者尽美",
+                    "pipeline_override": {
+                        "活动_时轨迹记_入口": {
+                            "enabled": false
+                        }
+                    },
+                    "label": "$case.活动_目标.仅尽心者尽美"
+                }
+            ]
+        }
+    }
+}

@@ -1,0 +1,118 @@
+{
+    // 活动任务共用节点：入口、主界面检查、说明弹框、回主界面、fail-open 终点。
+    // 后续活动任务复用这一批节点，不复制粘贴。
+    "活动领取": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "next": [
+            "活动_主界面检查"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "活动_主界面检查": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "主界面_战斗节点"
+                ]
+            }
+        },
+        "timeout": 20000,
+        "next": [
+            "活动_时轨迹记_入口",
+            "活动_尽心_入口"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "活动_回主界面": {
+        // 活动页顶栏统一是「返回 / 主界面 / !」，直接点主界面按钮回主界面。
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "返回主菜单_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    258,
+                    37
+                ]
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "活动_完成"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "活动_回主界面_接尽心": {
+        // 时轨迹记结束后先回主界面，再从主界面走「流光」入口进尽心者尽美。
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "返回主菜单_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    258,
+                    37
+                ]
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "活动_尽心_入口",
+            "活动_完成"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "活动_关闭说明弹框": {
+        // 玩法说明弹框底部有「点击空白处关闭」，点内容区外侧即可。
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "点击空白处_文字"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    620
+                ]
+            }
+        },
+        "post_delay": 2000
+    },
+    "活动_完成": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": []
+    }
+}
