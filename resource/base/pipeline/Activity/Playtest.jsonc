@@ -299,7 +299,151 @@
         },
         "post_delay": 8000,
         "next": [
+            "试玩_检查1"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_检查1": {
+        // 详情页三项奖励都显示「已领取」说明这张卡已经打完并领过，直接退回列表跳过，
+        // 免得每次跑日常都重打一遍已通关的试玩关。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    600,
+                    610,
+                    450,
+                    90
+                ],
+                "expected": [
+                    "已领取"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "试玩_跳过1"
+        ],
+        "on_error": [
             "试玩_详情1"
+        ]
+    },
+    "试玩_跳过1": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    120,
+                    37
+                ]
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "试玩_卡片3"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_检查3": {
+        // 详情页三项奖励都显示「已领取」说明这张卡已经打完并领过，直接退回列表跳过，
+        // 免得每次跑日常都重打一遍已通关的试玩关。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    600,
+                    610,
+                    450,
+                    90
+                ],
+                "expected": [
+                    "已领取"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "试玩_跳过3"
+        ],
+        "on_error": [
+            "试玩_详情3"
+        ]
+    },
+    "试玩_跳过3": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    120,
+                    37
+                ]
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "试玩_卡片4"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "试玩_检查4": {
+        // 详情页三项奖励都显示「已领取」说明这张卡已经打完并领过，直接退回列表跳过，
+        // 免得每次跑日常都重打一遍已通关的试玩关。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    600,
+                    610,
+                    450,
+                    90
+                ],
+                "expected": [
+                    "已领取"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "试玩_跳过4"
+        ],
+        "on_error": [
+            "试玩_详情4"
+        ]
+    },
+    "试玩_跳过4": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    120,
+                    37
+                ]
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "试玩_回主界面"
         ],
         "on_error": [
             "活动_完成"
@@ -542,7 +686,7 @@
         },
         "post_delay": 8000,
         "next": [
-            "试玩_详情3"
+            "试玩_检查3"
         ],
         "on_error": [
             "活动_完成"
@@ -759,7 +903,7 @@
         },
         "post_delay": 8000,
         "next": [
-            "试玩_详情4"
+            "试玩_检查4"
         ],
         "on_error": [
             "活动_完成"
