@@ -19,7 +19,28 @@
                 ]
             }
         },
-        "post_delay": 7000,
+        "post_delay": 8000,
+        "next": [
+            "流光_跳动画"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "流光_跳动画": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1210,
+                    33
+                ]
+            }
+        },
+        "post_delay": 4000,
         "next": [
             "流光_主线卡"
         ],
@@ -40,7 +61,7 @@
                 ]
             }
         },
-        "post_delay": 7000,
+        "post_delay": 9000,
         "next": [
             "流光_章节面板"
         ],
@@ -141,6 +162,71 @@
             }
         },
         "post_delay": 3000,
+        "next": [
+            "流光_回主界面"
+        ],
+        "on_error": [
+            "流光_回主界面"
+        ]
+    },
+    "流光_战斗": {
+        // 44-2 起的章节是实战关：章节卡 → 出战 → 开场剧情 → 战斗（右上 TIME 计时 + 暂停键）。
+        // 战斗交给 CombatRunner，识别沿用现有「战斗中」模板。
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    1090,
+                    0,
+                    190,
+                    100
+                ],
+                "template": [
+                    "战斗/战斗中.png",
+                    "战斗/战斗中2.png"
+                ],
+                "green_mask": true,
+                "threshold": 0.7
+            }
+        },
+        "timeout": 200000,
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CombatRunner"
+            }
+        },
+        "next": [
+            "流光_结算"
+        ],
+        "on_error": [
+            "流光_结算"
+        ]
+    },
+    "流光_结算": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    300,
+                    480,
+                    680,
+                    220
+                ],
+                "expected": [
+                    "战斗结束",
+                    "通关",
+                    "挑战成功",
+                    "确认",
+                    "返回"
+                ]
+            }
+        },
+        "timeout": 30000,
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 6000,
         "next": [
             "流光_回主界面"
         ],
