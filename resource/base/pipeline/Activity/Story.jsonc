@@ -7,23 +7,28 @@
     // 逐章循环交给 Custom 动作 StorySkip（agent/action/activity/StorySkip.py）。
     // 这套节点还没接进「活动领取」默认链，等真机整轮跑通再挂。
     "流光_入口": {
-        // 主界面底部「活动」图标 [320,455] → 活动中心。注意 [536,455] 是「商店」，
-        // 12-16 20:38 误点过一次（story19.png 停在补给包页面）。
+        // 主界面右上那张流光卡（「流光 抛诸寰宇」）。用 OCR 认卡面文字，DirectHit 会误触
+        // 排行榜等其它控件（12-16 20:44 story21.png 点进了指挥局个人资料页）。
         "recognition": {
-            "type": "DirectHit"
-        },
-        "action": {
-            "type": "Click",
+            "type": "OCR",
             "param": {
-                "target": [
-                    320,
-                    455
+                "roi": [
+                    1075,
+                    195,
+                    190,
+                    80
+                ],
+                "expected": [
+                    "流光"
                 ]
             }
         },
+        "action": {
+            "type": "Click"
+        },
         "post_delay": 8000,
         "next": [
-            "流光_主线卡"
+            "流光_跳动画"
         ],
         "on_error": [
             "活动_完成"
@@ -83,27 +88,22 @@
         ]
     },
     "流光_跳动画": {
-        // 活动中心左侧列表里的「流光抛诸寰宇」条目（实机 12-16 19:52 截图，列表第二行）。
+        // 活动资讯页中间那张大 banner [720,620] → 星图总览（12-16 17:29 story1.png 取证）。
         "recognition": {
-            "type": "OCR",
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Click",
             "param": {
-                "roi": [
-                    40,
-                    110,
-                    280,
+                "target": [
+                    720,
                     620
-                ],
-                "expected": [
-                    "流光抛诸寰宇"
                 ]
             }
         },
-        "action": {
-            "type": "Click"
-        },
-        "post_delay": 4000,
+        "post_delay": 9000,
         "next": [
-            "流光_前往"
+            "流光_主线卡"
         ],
         "on_error": [
             "活动_完成"
