@@ -132,30 +132,36 @@ def test_option_cases_cover_targets():
     assert option["default_case"] == "仅时轨迹记"
     cases = {case["name"]: case for case in option["cases"]}
     assert set(cases) == {"全部", "仅时轨迹记", "仅尽心者尽美", "仅魇愿失衡", "仅试玩区", "仅流光"}
-    assert cases["全部"]["pipeline_override"] == {}
+    # 流光入口还没跑通，除「仅流光」外一律关掉，免得默认链走到它再落活动_完成。
+    off = {"流光_入口": {"enabled": False}}
+    assert cases["全部"]["pipeline_override"] == off
     assert cases["仅时轨迹记"]["pipeline_override"] == {
         "活动_尽心_入口": {"enabled": False},
         "魇愿_入口": {"enabled": False},
         "筑梦_入口": {"enabled": False},
         "试玩_入口": {"enabled": False},
+        "流光_入口": {"enabled": False},
     }
     assert cases["仅尽心者尽美"]["pipeline_override"] == {
         "活动_时轨迹记_入口": {"enabled": False},
         "魇愿_入口": {"enabled": False},
         "筑梦_入口": {"enabled": False},
         "试玩_入口": {"enabled": False},
+        "流光_入口": {"enabled": False},
     }
     assert cases["仅魇愿失衡"]["pipeline_override"] == {
         "活动_时轨迹记_入口": {"enabled": False},
         "活动_尽心_入口": {"enabled": False},
         "筑梦_入口": {"enabled": False},
         "试玩_入口": {"enabled": False},
+        "流光_入口": {"enabled": False},
     }
     assert cases["仅试玩区"]["pipeline_override"] == {
         "活动_时轨迹记_入口": {"enabled": False},
         "活动_尽心_入口": {"enabled": False},
         "魇愿_入口": {"enabled": False},
         "筑梦_入口": {"enabled": False},
+        "流光_入口": {"enabled": False},
     }
     assert cases["仅流光"]["pipeline_override"] == {
         "活动_时轨迹记_入口": {"enabled": False},

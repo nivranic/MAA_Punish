@@ -22,7 +22,11 @@
             "cases": [
                 {
                     "name": "全部",
-                    "pipeline_override": {},
+                    "pipeline_override": {
+                        "流光_入口": {
+                            "enabled": false
+                        }
+                    },
                     "label": "$case.活动_目标.全部"
                 },
                 {
@@ -38,6 +42,9 @@
                             "enabled": false
                         },
                         "试玩_入口": {
+                            "enabled": false
+                        },
+                        "流光_入口": {
                             "enabled": false
                         }
                     },
@@ -57,6 +64,9 @@
                         },
                         "试玩_入口": {
                             "enabled": false
+                        },
+                        "流光_入口": {
+                            "enabled": false
                         }
                     },
                     "label": "$case.活动_目标.仅尽心者尽美"
@@ -75,6 +85,9 @@
                         },
                         "试玩_入口": {
                             "enabled": false
+                        },
+                        "流光_入口": {
+                            "enabled": false
                         }
                     },
                     "label": "$case.活动_目标.仅魇愿失衡"
@@ -92,6 +105,9 @@
                             "enabled": false
                         },
                         "筑梦_入口": {
+                            "enabled": false
+                        },
+                        "流光_入口": {
                             "enabled": false
                         }
                     },
