@@ -7,35 +7,74 @@
     // 逐章循环交给 Custom 动作 StorySkip（agent/action/activity/StorySkip.py）。
     // 这套节点还没接进「活动领取」默认链，等真机整轮跑通再挂。
     "流光_入口": {
-        // 主界面右下「活动」图标 [536,455] 进星图总览（和试玩区同一个入口）。
-        // 实机确认：主界面右上那张流光卡点进去是「活动资讯」，不是星图。
+        // 主界面底部「活动」图标 [320,455] → 活动中心。注意 [536,455] 是「商店」，
+        // 12-16 20:38 误点过一次（story19.png 停在补给包页面）。
         "recognition": {
-            "type": "OCR",
-            "param": {
-                "roi": [
-                    250,
-                    400,
-                    140,
-                    100
-                ],
-                "expected": [
-                    "活动"
-                ]
-            }
+            "type": "DirectHit"
         },
         "action": {
             "type": "Click",
             "param": {
-                "target": true,
-                "target_offset": [
-                    12,
-                    -22,
-                    0,
-                    0
+                "target": [
+                    320,
+                    455
                 ]
             }
         },
         "post_delay": 8000,
+        "next": [
+            "流光_主线卡"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "流光_列表顶": {
+        // 活动中心会记住上次选中的活动（12-16 实机落在「月卡」），先左列表上翻回顶部。
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    150,
+                    250
+                ],
+                "end": [
+                    150,
+                    600
+                ],
+                "duration": 600
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "流光_列表顶2"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "流光_列表顶2": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    150,
+                    250
+                ],
+                "end": [
+                    150,
+                    600
+                ],
+                "duration": 600
+            }
+        },
+        "post_delay": 2000,
         "next": [
             "流光_跳动画"
         ],
@@ -106,8 +145,8 @@
             "type": "Click",
             "param": {
                 "target": [
-                    222,
-                    525
+                    715,
+                    650
                 ]
             }
         },
@@ -120,12 +159,18 @@
         ]
     },
     "流光_章节面板": {
-        // 播放键已经在 流光_主线卡 点过，这里只做个中转，真正的循环交给 StorySkip。
+        // 44 主线页左下播放键，点开 44-x 章节面板。
         "recognition": {
             "type": "DirectHit"
         },
         "action": {
-            "type": "DoNothing"
+            "type": "Click",
+            "param": {
+                "target": [
+                    222,
+                    525
+                ]
+            }
         },
         "post_delay": 6000,
         "next": [
