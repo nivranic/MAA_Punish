@@ -361,18 +361,18 @@
         // 只给 CombatRunner 的 combat_exit_nodes 用：见到「战后结算」就收手，
         // 否则战斗节点会一直等到自己超时，结算页无人点击（实测卡在这里十几分钟）。
         "recognition": {
-            "type": "OCR",
+            "type": "TemplateMatch",
             "param": {
                 "roi": [
-                    500,
-                    40,
-                    520,
-                    190
+                    850,
+                    140,
+                    320,
+                    140
                 ],
-                "expected": [
-                    "获得奖励",
-                    "战后结算"
-                ]
+                "template": [
+                    "试玩/结算标题.png"
+                ],
+                "threshold": 0.8
             }
         },
         "action": {
@@ -381,18 +381,18 @@
     },
     "试玩_结算1": {
         "recognition": {
-            "type": "OCR",
+            "type": "TemplateMatch",
             "param": {
                 "roi": [
-                    500,
-                    40,
-                    520,
-                    190
+                    850,
+                    140,
+                    320,
+                    140
                 ],
-                "expected": [
-                    "获得奖励",
-                    "战后结算"
-                ]
+                "template": [
+                    "试玩/结算标题.png"
+                ],
+                "threshold": 0.8
             }
         },
         "timeout": 20000,
@@ -598,18 +598,18 @@
     },
     "试玩_结算3": {
         "recognition": {
-            "type": "OCR",
+            "type": "TemplateMatch",
             "param": {
                 "roi": [
-                    500,
-                    40,
-                    520,
-                    190
+                    850,
+                    140,
+                    320,
+                    140
                 ],
-                "expected": [
-                    "获得奖励",
-                    "战后结算"
-                ]
+                "template": [
+                    "试玩/结算标题.png"
+                ],
+                "threshold": 0.8
             }
         },
         "timeout": 20000,
@@ -814,18 +814,18 @@
     },
     "试玩_结算4": {
         "recognition": {
-            "type": "OCR",
+            "type": "TemplateMatch",
             "param": {
                 "roi": [
-                    500,
-                    40,
-                    520,
-                    190
+                    850,
+                    140,
+                    320,
+                    140
                 ],
-                "expected": [
-                    "获得奖励",
-                    "战后结算"
-                ]
+                "template": [
+                    "试玩/结算标题.png"
+                ],
+                "threshold": 0.8
             }
         },
         "timeout": 20000,
