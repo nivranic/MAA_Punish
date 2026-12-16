@@ -13,6 +13,7 @@ MAA_Punish 通过 MaaFramework 的图像识别、Pipeline 与 Python 自定义�
 | 角色打法、切人、战斗状态 | `agent/action/combat/entry/runner.py` → 同模块的 `core/`、`actions/`、`roles/` | [自动战斗框架开发指南](docs/自动战斗框架开发指南.md) |
 | 角色扫描、缓存、按钮布局 | `agent/action/basics/RoleSelection.py`、`agent/action/basics/role_cache_policy.py`、`agent/action/basics/InterfaceZone/` | 开发指南中的共享状态与设备边界 |
 | 卡死、超时、识别失败 | 先串联同一次运行的框架、界面和 agent 日志，再找对应节点 | [日志分析指南](.cursor/skills/maa-punish-log-analysis/SKILL.md)、[已有 Android 排查记录](docs/Android识别与战斗异常排查-20261020.md)（历史证据） |
+| 活动页、周期性活动自动化 | `resource/base/pipeline/Activity/`、`tasks/活动领取.json`（`活动_目标` 范围开关） | [活动页自动化经验总结](docs/活动页自动化经验总结-20261216.md)、[活动自动化套路](docs/活动自动化套路.md) |
 | CI、打包、Android 适配 | `.github/workflows/`、`tools/ci/`、`.github/android/` | 开发指南中的安装、构建与验证边界 |
 
 加载边界：本文件是仓库的项目指令入口；宿主是否自动注入，以该工具实际行为为准。`docs/` 与 `.cursor/skills/` 由 agent 按链接主动读取；文件存在不代表所有 IDE 自动发现或执行。它们不能覆盖宿主指令、有效用户要求或权限限制。
