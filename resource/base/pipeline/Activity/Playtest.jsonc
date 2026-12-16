@@ -6,17 +6,32 @@
     // 结算页「战后结算 / 获得奖励」，右下「退出」[1170,667] 离开。
     "试玩_入口": {
         "recognition": {
-            "type": "DirectHit"
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    250,
+                    400,
+                    140,
+                    100
+                ],
+                "expected": [
+                    "活动"
+                ]
+            }
         },
         "action": {
             "type": "Click",
             "param": {
-                "target": [
-                    270,
-                    420
+                "target": true,
+                "target_offset": [
+                    12,
+                    -22,
+                    0,
+                    0
                 ]
             }
         },
+        "timeout": 20000,
         "post_delay": 6000,
         "next": [
             "试玩_列表底"
