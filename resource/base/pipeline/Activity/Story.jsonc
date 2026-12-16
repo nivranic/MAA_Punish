@@ -203,6 +203,37 @@
             "流光_结算"
         ]
     },
+    "流光_走位": {
+        // 44-2「缓缓进军」不是战斗关：没有技能按钮，只能推左下摇杆（圆心约 [220,540]）
+        // 走向场景里的黄色菱形标记。一次性 Swipe 推不动，交给 JoystickHold 长按拖拽。
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "JoystickHold",
+                "custom_action_param": {
+                    "center": [
+                        220,
+                        540
+                    ],
+                    "dx": 0,
+                    "dy": -1,
+                    "distance": 220,
+                    "hold_ms": 4000,
+                    "repeat": 3
+                }
+            }
+        },
+        "post_delay": 3000,
+        "next": [
+            "流光_结算"
+        ],
+        "on_error": [
+            "流光_结算"
+        ]
+    },
     "流光_结算": {
         "recognition": {
             "type": "OCR",
