@@ -7,15 +7,31 @@
     // 逐章循环交给 Custom 动作 StorySkip（agent/action/activity/StorySkip.py）。
     // 这套节点还没接进「活动领取」默认链，等真机整轮跑通再挂。
     "流光_入口": {
+        // 主界面右下「活动」图标 [536,455] 进星图总览（和试玩区同一个入口）。
+        // 实机确认：主界面右上那张流光卡点进去是「活动资讯」，不是星图。
         "recognition": {
-            "type": "DirectHit"
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    250,
+                    400,
+                    140,
+                    100
+                ],
+                "expected": [
+                    "活动"
+                ]
+            }
         },
         "action": {
             "type": "Click",
             "param": {
-                "target": [
-                    1150,
-                    230
+                "target": true,
+                "target_offset": [
+                    12,
+                    -22,
+                    0,
+                    0
                 ]
             }
         },
@@ -28,19 +44,52 @@
         ]
     },
     "流光_跳动画": {
+        // 活动中心左侧列表里的「流光抛诸寰宇」条目（实机 12-16 19:52 截图，列表第二行）。
         "recognition": {
-            "type": "DirectHit"
-        },
-        "action": {
-            "type": "Click",
+            "type": "OCR",
             "param": {
-                "target": [
-                    1210,
-                    33
+                "roi": [
+                    40,
+                    110,
+                    280,
+                    620
+                ],
+                "expected": [
+                    "流光抛诸寰宇"
                 ]
             }
         },
+        "action": {
+            "type": "Click"
+        },
         "post_delay": 4000,
+        "next": [
+            "流光_前往"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
+    },
+    "流光_前往": {
+        // 活动详情页右上的「前往 / ADVANCE」，和试玩区同一个位置。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1070,
+                    110,
+                    200,
+                    90
+                ],
+                "expected": [
+                    "前往"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 8000,
         "next": [
             "流光_主线卡"
         ],
@@ -49,6 +98,7 @@
         ]
     },
     "流光_主线卡": {
+        // 44 章主线页左下的播放键（实机 19:26 截图 [222,525]），点开 44-x 章节面板。
         "recognition": {
             "type": "DirectHit"
         },
@@ -56,8 +106,8 @@
             "type": "Click",
             "param": {
                 "target": [
-                    720,
-                    620
+                    222,
+                    525
                 ]
             }
         },
@@ -70,17 +120,12 @@
         ]
     },
     "流光_章节面板": {
+        // 播放键已经在 流光_主线卡 点过，这里只做个中转，真正的循环交给 StorySkip。
         "recognition": {
             "type": "DirectHit"
         },
         "action": {
-            "type": "Click",
-            "param": {
-                "target": [
-                    385,
-                    535
-                ]
-            }
+            "type": "DoNothing"
         },
         "post_delay": 6000,
         "next": [
@@ -108,7 +153,13 @@
         "timeout": 8000,
         "action": {
             "type": "DoNothing"
-        }
+        },
+        "next": [
+            "流光_过章"
+        ],
+        "on_error": [
+            "活动_完成"
+        ]
     },
     "流光_跳过按钮": {
         "recognition": {

@@ -33,6 +33,7 @@ KEYS = [
     "case.活动_目标.仅尽心者尽美",
     "case.活动_目标.仅魇愿失衡",
     "case.活动_目标.仅试玩区",
+    "case.活动_目标.仅流光",
 ]
 REF_PREFIX = re.compile(r"^(?:\[[^\]]*\]\s*)+")
 OURS_PREFIXES = ("活动", "魇愿", "筑梦", "试玩", "像素", "流光")
@@ -130,7 +131,7 @@ def test_option_cases_cover_targets():
     assert option["type"] == "select"
     assert option["default_case"] == "仅时轨迹记"
     cases = {case["name"]: case for case in option["cases"]}
-    assert set(cases) == {"全部", "仅时轨迹记", "仅尽心者尽美", "仅魇愿失衡", "仅试玩区"}
+    assert set(cases) == {"全部", "仅时轨迹记", "仅尽心者尽美", "仅魇愿失衡", "仅试玩区", "仅流光"}
     assert cases["全部"]["pipeline_override"] == {}
     assert cases["仅时轨迹记"]["pipeline_override"] == {
         "活动_尽心_入口": {"enabled": False},
@@ -155,4 +156,11 @@ def test_option_cases_cover_targets():
         "活动_尽心_入口": {"enabled": False},
         "魇愿_入口": {"enabled": False},
         "筑梦_入口": {"enabled": False},
+    }
+    assert cases["仅流光"]["pipeline_override"] == {
+        "活动_时轨迹记_入口": {"enabled": False},
+        "活动_尽心_入口": {"enabled": False},
+        "魇愿_入口": {"enabled": False},
+        "筑梦_入口": {"enabled": False},
+        "试玩_入口": {"enabled": False},
     }
