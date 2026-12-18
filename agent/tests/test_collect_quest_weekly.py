@@ -216,3 +216,18 @@ def test_missing_assistant_entry_falls_back_to_task_page():
 def test_assistant_fallback_focus_is_translated(locale):
     data = jsonc.loads((ROOT / f"i18n/{locale}.json").read_text(encoding="utf-8"))
     assert data["focus.助理交流入口缺失_转任务"].strip()
+
+def test_daily_activity_claim_nodes_rescan_instead_of_finishing_early():
+    # 2026-12-19：领完一档就直奔 每日活跃不足返回，会顺手把任务记成完成，
+    # 剩下的档（活跃度够高时通常还有）当天不再领取。改成领完回 每日任务 重判：
+    # 已领的档由 每日活跃不足奖励已领 先命中并退出，不会原地打转。
+    daily = NODES["每日任务"]["next"]
+    assert daily.index("每日活跃不足奖励已领") < min(
+        daily.index("领取活跃20-39"), daily.index("领取活跃40-59"),
+        daily.index("领取活跃60-79"), daily.index("领取活跃80-99"))
+    for branch in ("20-39", "40-59", "60-79", "80-99"):
+        assert NODES["领取活跃" + branch]["next"] == ["[JumpBack]关闭奖励", "每日任务"], branch
+    # 0 档没有宝箱可领，保持「点返回结束」的老路，别让它去面板里空转。
+    assert NODES["领取活跃0-19"]["next"] == ["[JumpBack]关闭奖励", "每日活跃不足返回"]
+    # 100 档之后就是全领完，路径不变。
+    assert NODES["领取活跃100"]["next"] == ["[JumpBack]关闭奖励", "每日活跃宝箱全部已领"]
