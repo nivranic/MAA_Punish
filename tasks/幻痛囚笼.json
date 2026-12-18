@@ -856,6 +856,94 @@
                         }
                     },
                     "label": "$role.Limpidity"
+                },
+                {
+                    "name": "维罗妮卡·铮骨",
+                    "pipeline_override": {
+                        "检查A区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "查看终极区Boss": {
+                                                "action": {
+                                                    "param": {
+                                                        "custom_action": "Override",
+                                                        "custom_action_param": {
+                                                            "patch": {
+                                                                "选择角色程序": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "维罗妮卡·铮骨"
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "选择角色程序_onlyNode": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "维罗妮卡·铮骨"
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Aegis"
+                },
+                {
+                    "name": "布偶熊·骇影",
+                    "pipeline_override": {
+                        "检查A区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "查看终极区Boss": {
+                                                "action": {
+                                                    "param": {
+                                                        "custom_action": "Override",
+                                                        "custom_action_param": {
+                                                            "patch": {
+                                                                "选择角色程序": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "布偶熊·骇影"
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "选择角色程序_onlyNode": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "布偶熊·骇影"
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Spectre"
                 }
             ]
         },
@@ -1348,6 +1436,94 @@
                         }
                     },
                     "label": "$role.Limpidity"
+                },
+                {
+                    "name": "维罗妮卡·铮骨",
+                    "pipeline_override": {
+                        "检查B区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "查看终极区Boss": {
+                                                "action": {
+                                                    "param": {
+                                                        "custom_action": "Override",
+                                                        "custom_action_param": {
+                                                            "patch": {
+                                                                "选择角色程序": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "维罗妮卡·铮骨"
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "选择角色程序_onlyNode": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "维罗妮卡·铮骨"
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Aegis"
+                },
+                {
+                    "name": "布偶熊·骇影",
+                    "pipeline_override": {
+                        "检查B区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "查看终极区Boss": {
+                                                "action": {
+                                                    "param": {
+                                                        "custom_action": "Override",
+                                                        "custom_action_param": {
+                                                            "patch": {
+                                                                "选择角色程序": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "布偶熊·骇影"
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "选择角色程序_onlyNode": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "布偶熊·骇影"
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Spectre"
                 }
             ]
         },
@@ -1840,6 +2016,94 @@
                         }
                     },
                     "label": "$role.Limpidity"
+                },
+                {
+                    "name": "维罗妮卡·铮骨",
+                    "pipeline_override": {
+                        "检查C区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "查看终极区Boss": {
+                                                "action": {
+                                                    "param": {
+                                                        "custom_action": "Override",
+                                                        "custom_action_param": {
+                                                            "patch": {
+                                                                "选择角色程序": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "维罗妮卡·铮骨"
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "选择角色程序_onlyNode": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "维罗妮卡·铮骨"
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Aegis"
+                },
+                {
+                    "name": "布偶熊·骇影",
+                    "pipeline_override": {
+                        "检查C区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "查看终极区Boss": {
+                                                "action": {
+                                                    "param": {
+                                                        "custom_action": "Override",
+                                                        "custom_action_param": {
+                                                            "patch": {
+                                                                "选择角色程序": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "布偶熊·骇影"
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "选择角色程序_onlyNode": {
+                                                                    "attach": {
+                                                                        "weight_mode": "exclusive",
+                                                                        "pick": [
+                                                                            "布偶熊·骇影"
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Spectre"
                 }
             ]
         },
@@ -5322,6 +5586,93 @@
                         }
                     },
                     "label": "$role.InverseCrown"
+                },
+                {
+                    "name": "丽芙·霁梦",
+                    "pipeline_override": {
+                        "查看Boss_罗塞塔": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "选择角色程序": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "选择角色程序_onlyNode": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "查看Boss_武藏玖型": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "选择角色程序": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "选择角色程序_onlyNode": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "查看Boss_不明构造体": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "选择角色程序": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "选择角色程序_onlyNode": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Limpidity"
                 }
             ],
             "default_case": "赛琳娜·希声"

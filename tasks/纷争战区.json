@@ -774,6 +774,39 @@
                         }
                     },
                     "label": "$role.InverseCrown"
+                },
+                {
+                    "name": "丽芙·霁梦",
+                    "pipeline_override": {
+                        "查看地图_火区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "选择角色程序": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "选择角色程序_onlyNode": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Limpidity"
                 }
             ],
             "default_case": "露西亚·誓焰"
@@ -1178,6 +1211,39 @@
                         }
                     },
                     "label": "$role.InverseCrown"
+                },
+                {
+                    "name": "丽芙·霁梦",
+                    "pipeline_override": {
+                        "查看地图_雷区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "选择角色程序": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "选择角色程序_onlyNode": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Limpidity"
                 }
             ],
             "default_case": "露西亚·深红囚影"
@@ -1582,6 +1648,39 @@
                         }
                     },
                     "label": "$role.InverseCrown"
+                },
+                {
+                    "name": "丽芙·霁梦",
+                    "pipeline_override": {
+                        "查看地图_冰区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "选择角色程序": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "选择角色程序_onlyNode": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Limpidity"
                 }
             ],
             "default_case": "曲·启明"
@@ -1986,6 +2085,39 @@
                         }
                     },
                     "label": "$role.InverseCrown"
+                },
+                {
+                    "name": "丽芙·霁梦",
+                    "pipeline_override": {
+                        "查看地图_暗区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "选择角色程序": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "选择角色程序_onlyNode": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Limpidity"
                 }
             ],
             "default_case": "比安卡·晖暮"
@@ -2390,6 +2522,39 @@
                         }
                     },
                     "label": "$role.InverseCrown"
+                },
+                {
+                    "name": "丽芙·霁梦",
+                    "pipeline_override": {
+                        "查看地图_物理区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "选择角色程序": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "选择角色程序_onlyNode": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Limpidity"
                 }
             ],
             "default_case": "赛琳娜·希声"
@@ -2794,6 +2959,39 @@
                         }
                     },
                     "label": "$role.InverseCrown"
+                },
+                {
+                    "name": "丽芙·霁梦",
+                    "pipeline_override": {
+                        "查看地图_特性区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "选择角色程序": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "选择角色程序_onlyNode": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Limpidity"
                 }
             ],
             "default_case": "赛琳娜·希声"
@@ -3270,6 +3468,42 @@
                         }
                     },
                     "label": "$role.InverseCrown"
+                },
+                {
+                    "name": "丽芙·霁梦",
+                    "pipeline_override": {
+                        "查看地图_空区": {
+                            "action": {
+                                "param": {
+                                    "custom_action": "Override",
+                                    "custom_action_param": {
+                                        "patch": {
+                                            "选择角色程序": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "选择角色程序_onlyNode": {
+                                                "attach": {
+                                                    "weight_mode": "exclusive",
+                                                    "pick": [
+                                                        "丽芙·霁梦"
+                                                    ]
+                                                }
+                                            },
+                                            "识别人物": {
+                                                "enabled": true
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "label": "$role.Limpidity"
                 }
             ],
             "default_case": "露娜·终焉"
