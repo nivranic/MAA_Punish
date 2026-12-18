@@ -56,7 +56,11 @@ def test_guard_and_mark_nodes_resolve_the_same_declared_keys():
     nodes = _load_nodes(PIPE)
     guards = {name: data for name, data in nodes.items() if name.startswith("日常断点_")}
     marks = {name: data for name, data in nodes.items() if name.startswith("日常完成_")}
-    assert len(guards) == 17 and len(marks) == 14
+    # 2026-12-18 起「拟真围剿」「拟战场域」也落账（用户口径：都只在当天第一次跑），
+    # 所以 mark 从 14 个变成 16 个；仍然有 4 个 guard 不落账：
+    # 兑换码、宿舍任务、战令、领取邮件——它们靠各自任务里的其它状态决定要不要重跑。
+    assert len(guards) == 17 and len(marks) == 16
+    assert {"兑换码", "宿舍任务", "战令", "领取邮件"} <= {data["attach"]["daily_progress_key"] for data in guards.values()}
     keys = set()
     for name, data in guards.items():
         reco = data["recognition"]

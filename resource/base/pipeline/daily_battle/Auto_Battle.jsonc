@@ -113,10 +113,36 @@
         "post_delay": 1500,
         "rate_limit": 0,
         "next": [
+            "日常完成_拟战场域",
             "返回主菜单",
             "[JumpBack]退出血清界面_err",
             "[JumpBack]返回",
             "检查结果_战斗完成"
+        ]
+    },
+    // 拟战场域每次都实扣 30 血清（用户 2026-12-18 口径：可以用临期血清，但一天只打一次），
+    // 所以结算确认后落账，让同一天的后续轮次直接跳过。
+    // 落账要求已经回到大厅（主界面「战斗」节点命中），避免结算页还没退干净就记账。
+    "日常完成_拟战场域": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "主界面_战斗节点"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "DailyProgressMark"
+            }
+        },
+        "attach": {
+            "daily_progress_key": "拟战场域"
+        },
+        "next": [
+            "返回主菜单"
         ]
     }
 }
