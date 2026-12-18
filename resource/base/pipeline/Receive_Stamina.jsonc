@@ -26,7 +26,8 @@
             "[JumpBack]进入采购",
             "[JumpBack]意外点击_主界面",
             "[JumpBack]意外点击_皮肤卡池",
-            "[JumpBack]意外点击_涂装界面"
+            "[JumpBack]意外点击_涂装界面",
+            "[JumpBack]残留页_返回一次"
         ]
     },
     "日常完成_领取体力": {

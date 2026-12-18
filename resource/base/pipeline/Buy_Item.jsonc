@@ -23,7 +23,8 @@
             "[JumpBack]打开商店",
             "[JumpBack]切换主界面状态",
             "[JumpBack]错误点击_商品",
-            "[JumpBack]意外点击_主界面"
+            "[JumpBack]意外点击_主界面",
+            "[JumpBack]残留页_返回一次"
         ]
     },
     "日常完成_购买物品_逆元碎片": {

@@ -23,7 +23,8 @@
             "[JumpBack]开始行动",
             "[JumpBack]打开维系者行动",
             "[JumpBack]打开任务",
-            "[JumpBack]意外点击_主界面"
+            "[JumpBack]意外点击_主界面",
+            "[JumpBack]残留页_返回一次"
         ]
     },
     "日常完成_维系者行动": {

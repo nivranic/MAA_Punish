@@ -20,7 +20,8 @@
             "领取全部",
             "[JumpBack]打开系统菜单",
             "[JumpBack]打开邮件",
-            "[JumpBack]意外点击_主界面"
+            "[JumpBack]意外点击_主界面",
+            "[JumpBack]残留页_返回一次"
         ]
     },
     "领取全部": {

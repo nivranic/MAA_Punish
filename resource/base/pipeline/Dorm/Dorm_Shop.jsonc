@@ -413,7 +413,8 @@
             "[JumpBack]选择宿舍币商店",
             "[JumpBack]打开宿舍商店",
             "[JumpBack]打开宿舍",
-            "[JumpBack]切换主界面状态"
+            "[JumpBack]切换主界面状态",
+            "[JumpBack]残留页_返回一次"
         ]
     },
     "日常完成_购买物品_宿舍": {
