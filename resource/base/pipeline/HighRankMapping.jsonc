@@ -109,6 +109,10 @@
         // 不凭通用 Start 或返回按钮推断当前玩法；未知页无输入收尾。
         "on_error": ["作战启动_终止"],
         "next": [
+            // UID 是基础能力：入口 next 首位接一下，读完 JumpBack 回来继续跑本任务
+            "[JumpBack]检查UID",
+            "[JumpBack]关闭首次说明弹窗",
+            "[JumpBack]跳过首次剧情",
             "活动未开启",
             "[JumpBack]历战映射_未保存战斗结果",
             "[JumpBack]历战映射_作战开始",
@@ -117,6 +121,7 @@
             "识别历战分数",
             "[JumpBack]历战映射_成员淘汰_结算",
             "[JumpBack]历战映射_切换预设队",
+            "[JumpBack]历战_战前读编队",
             "[JumpBack]开始挑战",
             "[JumpBack]前往作战",
             "[JumpBack]打开历战映射",
@@ -277,7 +282,9 @@
         },
         "rate_limit": 0,
         "next": [
+            "[JumpBack]历战_对刀",
             "[JumpBack]战斗中",
+            "战斗中_布局错误",
             "[JumpBack]确定",
             "历战映射_地图本轮结算准入",
             "[JumpBack]战斗失败_历战",
@@ -475,6 +482,24 @@
             "time": 500,
             "timeout": 2000
         }
+    },
+    "历战_对刀": {
+        "enabled": false,
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "ClashPrompt"
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 80,
+        "rate_limit": 0
     },
     "战斗失败_历战": {
         "recognition": {
@@ -868,6 +893,93 @@
             "[JumpBack]通用处理-未下载弹窗-角色皮肤没下载-检测层",
             "[JumpBack]点击空白处关闭",
             "[JumpBack]清除队伍"
+        ]
+    },
+    "历战_战前读编队": {
+        // 读编队入口（2026-12-12 加）。背景：任务开始时如果已经停在「关卡信息页」，
+        // 流程会直接点「开始挑战」，`作战开始 → 点击更换 → 读取编队` 整条链根本轮不到，
+        // 战斗侧拿不到战前名单 → 整场 R=通用作战（实测 14:49 三场，Boss 血条 45 秒不动）。
+        // 这里补一条「退回作战准备页 → 读一遍编队 → 再回去开战」；
+        // TeamRosterNeeded 只在名单还空着时命中，名单读到后这段是零开销。
+        // max_hit：读失败时防止「读编队 → 回关卡信息页 → 又去读」来回绕圈，
+        // 三次都没成就老实开打（最坏结果仍是这局通用作战）。
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "TeamRosterNeeded"
+            }
+        },
+        "max_hit": 3,
+        "timeout": 3000,
+        "next": [
+            "历战_退回作战准备",
+            "成员整备_读编队",
+            "作战开始"
+        ]
+    },
+    "历战_退回作战准备": {
+        // 关卡信息页左上角「返回」→ 作战准备页（成员整备 / 编队页那一层）。
+        // 识别自己就是关卡信息页：「开始挑战 x/15」在这页才出现，别的页面不点。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    976,
+                    564,
+                    256,
+                    143
+                ],
+                "expected": "开始挑战"
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    80,
+                    32
+                ]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 500,
+            "timeout": 3000
+        },
+        "timeout": 3000,
+        "next": [
+            "成员整备_读编队",
+            "作战开始"
+        ]
+    },
+    "成员整备_读编队": {
+        // 只点「成员整备」进作战准备页读名单，**不要接「清除队伍」**——那是重建队伍的
+        // 路径（清除队伍 → 清零队伍色位 → 选人），中途跑一次会把这一轮的配队洗掉。
+        // 进页后走 `作战开始`（War_Zone.jsonc）：它自带 点击更换 → 读取编队 → 关闭窗口
+        // → 点击作战开始，读到的名字由 ReadTeamRoster 写进「战斗队伍色位」。
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    813,
+                    366,
+                    239,
+                    244
+                ],
+                "template": [
+                    "历战映射/成员整备.png"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": {
+            "time": 500,
+            "timeout": 3000
+        },
+        "timeout": 3000,
+        "next": [
+            "作战开始"
         ]
     },
     "前往作战": {

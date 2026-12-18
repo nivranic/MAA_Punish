@@ -112,6 +112,21 @@ def blind_attack_click(
         context.run_action("攻击")
 
 
+SEARCH_ATTACK_COUNT = 2
+
+
+def search_action_tick(
+    context: Context, *, attack_count: int = SEARCH_ATTACK_COUNT
+) -> None:
+    """角色搜索期间每认一条模板前的盲发：自动闪避判定 + 普攻。
+
+    合并上游 main 时补入（2026-12-18）：``field.py`` 一直 import 这个名字，但 mine
+    侧只有等价的 ``blind_attack_click``，没有这个入口；空白点在新测试 import
+    ``field`` 时才暴露。行为与上游一致，只是复用 mine 的盲发实现。
+    """
+    blind_attack_click(context, attack_count=attack_count)
+
+
 def _box_center(box: Any) -> tuple[int, int]:
     return int(box[0] + box[2] / 2), int(box[1] + box[3] / 2)
 

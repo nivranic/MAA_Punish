@@ -9,31 +9,30 @@
 缓存从此只写**实测值**（扫描读条、选人前预检、战斗结束 -1），不再有"点中即清"那种
 预测写入，也就没有"编入失败却把次数清零"的误扣。
 
-幂等：``战斗结束_扣次数.attach.charged`` 是每轮的开关，``清零队伍色位`` 在每轮开头
-置 false。点击重试时弹窗还在，这个节点会被再次命中，charged 挡住重复扣减。
+幂等：``战斗结束_扣次数.attach.charged`` 是每场的开关：每次真正开战前由
+``开战复位_扣次数`` 置 false（选人路径的 ``清零队伍色位`` 也会复位一次）。
+同一结算屏被再次命中时，charged 挡住重复扣减；连续挑战（不重选人）也能在下一场
+重新扣减。
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from maa.context import Context
-from maa.custom_action import CustomAction
-
 from action.basics.selection import cache as box_cache
-from action.basics.selection.params import (
-    attach_of,
-    first_attach_value,
-    slot_attach_flag,
-)
-
 from action.basics.selection.action_guard import guarded
 from action.basics.selection.logging_util import get_logger
+from action.basics.selection.params import (
+    attach_of,
+    slot_attach_flag,
+)
+from action.basics.uid_cache import get_cache_prefix
+from maa.context import Context
+from maa.custom_action import CustomAction
 
 ROSTER_NODE = "战斗队伍色位"
 PLAN_NODE = "计划队伍"
 TEAM_COLORS = ("R", "Y", "B")
-CACHE_PREFIX_NODES = ("选人_R", "选人_Y", "选人_B", "扫描角色", "检查box缓存")
 
 
 def _log():
@@ -96,9 +95,8 @@ class ConsumeCage(CustomAction):
             self._mark_charged(context, node)
             return CustomAction.RunResult(success=True)
 
-        prefix = str(
-            first_attach_value(context, CACHE_PREFIX_NODES, "cache_prefix", "") or ""
-        ).strip()
+        # 前缀来自 UID 模块（取不到就失败，不回退公共缓存）。
+        prefix = get_cache_prefix(context)
         path = box_cache.cache_path(prefix or None)
         cached = box_cache.load(path)
         changed = False

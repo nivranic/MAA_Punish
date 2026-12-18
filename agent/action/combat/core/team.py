@@ -158,6 +158,29 @@ def publish_team_roster(
     #logger.info("写入 %s: %s", TEAM_ROSTER_NODE, attach)
 
 
+def is_placeholder_cls(cls_name: str | None) -> bool:
+    """空串或通用占位：都没有「专属战斗逻辑」，也都没有可识别的攻击模板。"""
+    return str(cls_name or "").strip() in ("", GENERIC_CLS_NAME)
+
+
+def load_team_attach(context: Context) -> dict[str, Any]:
+    """读 ``战斗队伍色位`` 节点的 attach；缺失/非 dict 返回空字典。"""
+    node = context.get_node_data(TEAM_ROSTER_NODE) or {}
+    attach = node.get("attach") if isinstance(node, dict) else None
+    return attach if isinstance(attach, dict) else {}
+
+
+def load_team_names_from_context(context: Context) -> dict[str, str]:
+    """读战前写入的角色全名（attach.role_names）；没写就返回三键空串。
+
+    mine 的 ``publish_team_roster`` 把实名写在 ``role_names`` 键；上游
+    ``ReadTeamRoster`` 用 ``names=`` 发布，合并后统一走这个键（2026-12-18）。
+    """
+    attached = load_team_attach(context).get("role_names")
+    if not isinstance(attached, dict):
+        return {color: "" for color in TEAM_COLORS}
+    return {color: str(attached.get(color, "")).strip() for color in TEAM_COLORS}
+
 def load_team_roster_from_context(
     context: Context, *, include_current: bool = False,
 ) -> dict[str, str] | None:

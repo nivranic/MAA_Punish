@@ -529,29 +529,31 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "战斗中": {
-                        "action": {"param": {"custom_action": "R03CombatRunner"}}
-                    },
-                    "选择模式_矩阵循生": {
-                        "enabled": true
-                    },
-                    "选择首发_矩阵循生": {
-                        "enabled": true
-                    },
-                    "异度投影_矩阵循生": {
-                        "enabled": true
-                    },
-                    "进入物归新主_矩阵循生": {
-                        "enabled": false
-                    },
-                    "选择首发2_矩阵循生": {
-                        "enabled": false
-                    },
-                    "确认装备_矩阵循生": {
-                        "action": {"type": "Click"},
-                        "next": []
+                    "patch": {
+                        "战斗中": {
+                            "action": {"param": {"custom_action": "R03CombatRunner"}}
+                        },
+                        "选择模式_矩阵循生": {
+                            "enabled": true
+                        },
+                        "选择首发_矩阵循生": {
+                            "enabled": true
+                        },
+                        "异度投影_矩阵循生": {
+                            "enabled": true
+                        },
+                        "进入物归新主_矩阵循生": {
+                            "enabled": false
+                        },
+                        "选择首发2_矩阵循生": {
+                            "enabled": false
+                        },
+                        "确认装备_矩阵循生": {
+                            "action": {"type": "Click"},
+                            "next": []
+                        }
                     }
                 }
             }
@@ -567,6 +569,9 @@
             // 扫描 >25s 错过装备页停留窗口，肉鸽内部 OCR 藏品 又在该页右下空白
             // 噪声误命中抢跑。专属标题锚提至 肉鸽内部 之前。
             "[JumpBack]选择装备_矩阵循生",
+            "[JumpBack]关闭首次说明弹窗",
+            "[JumpBack]跳过首次剧情",
+            "[JumpBack]覆盖布局菜单",
             "肉鸽内部",
             "矩阵循生_套装调整",
             "不祥烙印_矩阵循生",
@@ -687,10 +692,12 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择模式_矩阵循生": {
-                        "enabled": false
+                    "patch": {
+                        "选择模式_矩阵循生": {
+                            "enabled": false
+                        }
                     }
                 }
             }
@@ -708,22 +715,24 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择模式_矩阵循生": {
-                        "enabled": false
-                    },
-                    "选择首发_矩阵循生": {
-                        "enabled": false
-                    },
-                    "异度投影_矩阵循生": {
-                        "enabled": false
-                    },
-                    "进入物归新主_矩阵循生": {
-                        "enabled": true
-                    },
-                    "选择首发2_矩阵循生": {
-                        "enabled": true
+                    "patch": {
+                        "选择模式_矩阵循生": {
+                            "enabled": false
+                        },
+                        "选择首发_矩阵循生": {
+                            "enabled": false
+                        },
+                        "异度投影_矩阵循生": {
+                            "enabled": false
+                        },
+                        "进入物归新主_矩阵循生": {
+                            "enabled": true
+                        },
+                        "选择首发2_矩阵循生": {
+                            "enabled": true
+                        }
                     }
                 }
             }
@@ -799,28 +808,73 @@
         "next": [
             "点击精通等级低于3的人物",
             "选择首发2_矩阵循生",
-            "[JumpBack]滑动_选人"
+            "[JumpBack]物归新主_滑动",
+            "物归新主_保底",
+            "[JumpBack]物归新主_反向滑动",
+            "[JumpBack]物归新主_重置滑动次数"
         ]
     },
+    // 物归新主开局选首发：精通低于 3、且战斗参数 >= 3000 的最上面那张卡。
+    // 只看精通会点到没练过的本体卡（战斗参数 953，精通 0），每局第一场连死，
+    // 精通涨不上去又被下一局选中。
+    // And 里 _战力够 的 roi 引用 _精通低 时，会对 _精通低 命中的每个框各读一次，
+    // 所以读到的是「精通 0~2 那几张卡」各自的战斗参数，box_index 1 点其中最上面那张。
     "点击精通等级低于3的人物": {
         "recognition": {
             "type": "And",
             "param": {
                 "all_of": [
-                    "点击精通等级低于3的人物_标题",
-                    "点击精通等级低于3的人物_颜色",
-                    "点击精通等级低于3的人物_数字"
-                ]
+                    "物归新主_精通低",
+                    "物归新主_战力够"
+                ],
+                "box_index": 1
             }
         },
         "action": {
             "type": "Click"
         },
         "next": [
-            "编入_矩阵循生"
+            "物归新主_选中后重置"
         ]
     },
-    "点击精通等级低于3的人物_标题": {
+    // 卡片右上角的精通数字那一列
+    "物归新主_精通低": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    270,
+                    71,
+                    60,
+                    574
+                ],
+                "expected": [
+                    "^0$",
+                    "^1$",
+                    "^2$"
+                ]
+            }
+        }
+    },
+    // 精通数字左下方那一行「战斗参数 NNNN」；只认数字，不分语言
+    "物归新主_战力够": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": "物归新主_精通低",
+                "roi_offset": [
+                    -102,
+                    14,
+                    110,
+                    8
+                ],
+                "expected": "([3-9]\\d{3}|[1-9]\\d{4,})$",
+                "order_by": "Vertical"
+            }
+        }
+    },
+    // 本页往下都没有合适的卡、已经翻到底（物归新主_滑动 次数用完）：点第一张战斗参数 >= 3000 的卡
+    "物归新主_保底": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -830,54 +884,105 @@
                     267,
                     574
                 ],
-                "expected": "精通等级"
+                "expected": "([3-9]\\d{3}|[1-9]\\d{4,})$",
+                "order_by": "Vertical",
+                "index": 0
             }
-        }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "物归新主_选中后重置"
+        ]
     },
-    "点击精通等级低于3的人物_颜色": {
+    "物归新主_滑动": {
         "recognition": {
-            "type": "ColorMatch",
+            "type": "And",
             "param": {
-                "roi": "点击精通等级低于3的人物_标题",
-                "roi_offset": [
-                    88,
-                    -2,
-                    -32,
-                    3
-                ],
-                "method": 40,
-                "lower": [
-                    103,
-                    108,
-                    187
-                ],
-                "upper": [
-                    108,
-                    255,
-                    199
+                "all_of": [
+                    "返回"
                 ]
             }
-        }
-    },
-    "点击精通等级低于3的人物_数字": {
-        "recognition": {
-            "type": "OCR",
+        },
+        "action": {
+            "type": "Swipe",
             "param": {
-                "roi": "点击精通等级低于3的人物_颜色",
-                "roi_offset": [
-                    -2,
-                    -2,
-                    4,
-                    4
+                "begin": [
+                    150,
+                    580
                 ],
-                "expected": [
-                    "^0$",
-                    "^1$",
-                    "^2$"
+                "end": [
+                    [
+                        150,
+                        120
+                    ],
+                    [
+                        235,
+                        120
+                    ]
                 ],
-                "only_rec": true
+                "end_hold": 200
+            }
+        },
+        "post_delay": 1000,
+        "max_hit": 4
+    },
+    "物归新主_反向滑动": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "返回"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    150,
+                    120
+                ],
+                "end": [
+                    150,
+                    580
+                ]
+            }
+        },
+        "post_delay": 1000,
+        "max_hit": 4
+    },
+    "物归新主_重置滑动次数": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ResetCount",
+                "custom_action_param": {
+                    "nodes": [
+                        "物归新主_滑动",
+                        "物归新主_反向滑动"
+                    ]
+                }
             }
         }
+    },
+    "物归新主_选中后重置": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ResetCount",
+                "custom_action_param": {
+                    "nodes": [
+                        "物归新主_滑动",
+                        "物归新主_反向滑动"
+                    ]
+                }
+            }
+        },
+        "next": [
+            "编入_矩阵循生"
+        ]
     },
     "打开矩阵循生": {
         "recognition": {
@@ -1136,9 +1241,11 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "战斗队伍色位": {"attach": {"R": "", "B": "", "Y": ""}}
+                    "patch": {
+                        "战斗队伍色位": {"attach": {"R": "", "B": "", "Y": ""}}
+                    }
                 }
             }
         },
@@ -1280,12 +1387,15 @@
                 ]
             }
         },
+        "pre_delay": 1500,
         "action": {
             "type": "Click"
         },
+        "post_delay": 1000,
         "next": [
             "物归新主_矩阵循生",
-            "[JumpBack]确定进入物归新主_矩阵循生"
+            "[JumpBack]确定进入物归新主_矩阵循生",
+            "进入物归新主_矩阵循生"
         ]
     },
     "确定进入物归新主_矩阵循生": {
@@ -1561,11 +1671,16 @@
                 "green_mask": true
             }
         },
+        // 地图卡片：刚回到地图就点会被忽略（2026-12-12 18:23 转场后 0.7 秒点「贴心搭档」没选中，
+        // next 等不到确认，20 秒超时 → 返回主菜单 → 终止整局）。点前等地图稳定，没点上就再点（同厄愿潮声 #219）。
+        "pre_delay": 1500,
         "action": {
             "type": "Click"
         },
+        "post_delay": 1000,
         "next": [
-            "事件确定_矩阵循生"
+            "事件确定_矩阵循生",
+            "对话事件_矩阵循生"
         ]
     },
     "BOSS战_矩阵循生": {
@@ -1715,9 +1830,11 @@
                 "expected": "异度投影"
             }
         },
+        "pre_delay": 1500,
         "action": {
             "type": "Click"
         },
+        "post_delay": 1000,
         // seg76/77/78 实证链：新局入场是连续标题卡（迭变投影→异度投影→…），命中
         // 点击后页面已翻卡→next 20s 全 miss→Default 优雅退出杀任务（seg76/77）；
         // on_error 不覆盖 next-list 超时型 Failed（seg77）；next 末位 DirectHit
@@ -1789,13 +1906,7 @@
             }
         },
         "action": {
-            "type": "Click",
-            "param": {
-                "target": [
-                    10,
-                    10
-                ]
-            }
+            "type": "Click"
         }
     },
     "异度投影_对话": {
@@ -1864,11 +1975,13 @@
                 "order_by": "Score"
             }
         },
+        "pre_delay": 1500,
         "action": {
             "type": "Click"
         },
         "timeout": 300000,
         "rate_limit": 0,
+        "post_delay": 1000,
         "next": [
             "矩阵循生_模拟演算完成",
             "战斗完成_矩阵循生",
@@ -1970,13 +2083,6 @@
                     60
                 ],
                 "expected": "领取奖励"
-            }
-        },
-        "action": {
-            "type": "Custom",
-            "param": {
-                "custom_action": "PPOverride",
-                "custom_action_param": {}
             }
         },
         "next": [
@@ -2784,6 +2890,99 @@
             "[JumpBack]矩阵循生_事件检视",
             "[JumpBack]矩阵循生_事件选项",
             "[JumpBack]矩阵循生_终局战卡三卡"
+        ]
+    },
+    "矩阵_读取队伍名单": {
+        // 只在「队伍调整」弹窗真的打开时读（左上角标题；编队页的「队伍调整」是右下角按钮，不在这个区域）。
+        // 2026-12-12 18:13 编队完成点按钮没打开弹窗，DirectHit 照读、再找「保存」，20 秒超时丢局。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    180,
+                    70,
+                    240,
+                    80
+                ],
+                "expected": [
+                    "队伍调整",
+                    "隊伍調整"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ReadTeamRoster",
+                "custom_action_param": {
+                    "mode": "slots",
+                    // 用「矩阵队伍_」那套模板（标准头像 ×0.955，与选人卡面那套
+                    //「矩阵_」是两套独立资源）。正常头像实测 0.911~0.919、次优 ≤0.55，
+                    // 所以阈值 0.7；同时要求最高分比次优高 0.03。
+                    // ROI 要比模板宽：模板 90x94，ROI 挤成同宽时横向无处可挪，
+                    // 最佳位置一在边界外就永远对不齐（2026-12 那批读取失败的根因）。
+                    "threshold": 0.7,
+                    "margin": 0.03,
+                    "roi": [
+                        190,
+                        195,
+                        120,
+                        380
+                    ],
+                    "rows": [
+                        {
+                            "slot": "R",
+                            "y": 208
+                        },
+                        {
+                            "slot": "B",
+                            "y": 334
+                        },
+                        {
+                            "slot": "Y",
+                            "y": 460
+                        }
+                    ]
+                }
+            }
+        },
+        "next": [
+            "矩阵_保存队伍调整"
+        ]
+    },
+    "矩阵_保存队伍调整": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    850,
+                    590,
+                    240,
+                    100
+                ],
+                "expected": [
+                    "保存",
+                    "儲存"
+                ]
+            }
+        },
+        // 弹窗刚打开就点「保存」会被忽略（2026-12-12 16:40:10 编队完成后 0.3 秒点保存没生效，
+        // next 里没有自己，干等 22 秒 → 返回主菜单也关不掉弹窗 → 重启游戏、终止整局）。
+        // 点前等弹窗动画结束，next 末尾带自己：没关上就再点。
+        "pre_delay": 1000,
+        "action": {
+            "type": "Click"
+        },
+        // 保存队伍调整后游戏直接进出战界面，不需要再点「确定」。
+        // 物归新主（局内换人）走的是同一张队伍调整页：那里右下角是「确定」而不是
+        // 「开始演算」。保存完回到编队页要多点一次确定才回得到事件里，所以这两个
+        // 出口必须挂在保存后面，否则换人链会停在编队页。
+        "post_delay": 1500,
+        "next": [
+            "开始演算",
+            "确定编队_矩阵循生",
+            "事件完成_矩阵循生",
+            "矩阵_保存队伍调整"
         ]
     },
     "开始演算": {

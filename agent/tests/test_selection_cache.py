@@ -6,9 +6,9 @@ import json
 
 import pytest
 
+from action.basics.uid_cache import CachePrefixMissing
 from action.basics.selection.cache import (
     BoxCache,
-    DEFAULT_CAGE,
     cache_path,
     load,
     save,
@@ -17,7 +17,6 @@ from action.basics.selection.types import (
     Card,
     LevelCondition,
     TeamPlan,
-    base_name,
     templates_for,
 )
 
@@ -211,9 +210,17 @@ class TestCacheIo:
         assert load(path).is_empty is True
 
     def test_cache_path_has_prefix(self):
-        assert cache_path().name == "box_cache.json"
         assert cache_path("账号1").name == "账号1_box_cache.json"
         assert cache_path("账/号").name == "账号_box_cache.json"
+
+    def test_cache_path_without_prefix_raises(self):
+        """前缀必填：当前账号未知时不允许落回公共缓存。"""
+        with pytest.raises(CachePrefixMissing):
+            cache_path()
+
+    def test_cache_path_allows_default_explicitly(self):
+        """默认文件只留给迁移 / 诊断工具显式访问。"""
+        assert cache_path(None, allow_default=True).name == "box_cache.json"
 
 
 class TestPower:
@@ -255,13 +262,6 @@ class TestPower:
         card = cache.find("露西亚·逆冕")
         assert card.cage == 0
         assert card.power == 7254
-
-    def test_set_power(self):
-        cache = BoxCache(elements={"ice": [Card("露西亚·逆冕")]})
-
-        assert cache.set_power("露西亚·逆冕", 7000) is True
-
-        assert cache.find("露西亚·逆冕").power == 7000
 
 
 class TestTemplatesFor:

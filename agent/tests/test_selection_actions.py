@@ -58,7 +58,7 @@ def _stub_picker(monkeypatch, *, result=None, exc=None):
 class TestScanRolesRun:
     def _patch_path(self, monkeypatch, tmp_path):
         path = tmp_path / "box_cache.json"
-        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None: path)
+        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None, **kw: path)
         return path
 
     def test_success_writes_cache(self, monkeypatch, tmp_path):
@@ -213,7 +213,7 @@ class TestSelectRoleRun:
         from action.basics.selection.cache import save
 
         save(path, BoxCache(elements={"ice": [Card("露西亚·逆冕", cage=3)]}))
-        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None: path)
+        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None, **kw: path)
         _stub_picker(monkeypatch, result=PickResult(True, "露西亚·逆冕"))
         context = FakeContext(
             node_data={"选人_R": {"attach": {"pick": "露西亚·逆冕", "cage": True}}}
@@ -230,7 +230,7 @@ class TestSelectRoleRun:
         from action.basics.selection.cache import save
 
         save(path, BoxCache(elements={"ice": [Card("露西亚·逆冕", cage=3)]}))
-        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None: path)
+        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None, **kw: path)
         _stub_picker(
             monkeypatch,
             result=PickResult(True, "", observed={"露西亚·逆冕": 0}),
@@ -244,6 +244,30 @@ class TestSelectRoleRun:
         assert result.success is True
         assert box_cache.load(path).find("露西亚·逆冕").cage == 0
 
+    def test_failed_pick_writes_back_measured_cage(self, monkeypatch, tmp_path):
+        """次数为 0 导致选人失败时也要回写，缓存才能及时跳过该角色。"""
+        path = tmp_path / "box_cache.json"
+        from action.basics.selection.cache import save
+
+        save(path, BoxCache(elements={"lightning": [Card("露西亚·深红囚影", cage=1)]}))
+        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None, **kw: path)
+        _stub_picker(
+            monkeypatch,
+            result=PickResult(False, observed={"露西亚·深红囚影": 0}),
+        )
+        context = FakeContext(
+            node_data={
+                "选人_R": {
+                    "attach": {"pick": "露西亚·深红囚影", "cage": True}
+                }
+            }
+        )
+
+        result = SelectRole().run(context, _argv("选人_R"))
+
+        assert result.success is False
+        assert box_cache.load(path).find("露西亚·深红囚影").cage == 0
+
 
 class TestTargetPower:
     def test_passes_cached_power_to_picker(self, monkeypatch, tmp_path):
@@ -251,7 +275,7 @@ class TestTargetPower:
 
         path = tmp_path / "box_cache.json"
         save(path, BoxCache(elements={"ice": [Card("露西亚·逆冕", power=7254)]}))
-        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None: path)
+        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None, **kw: path)
         seen: dict = {}
 
         class Stub:
@@ -274,7 +298,7 @@ class TestTargetPower:
 
         path = tmp_path / "box_cache.json"
         save(path, BoxCache(elements={"ice": [Card("露西亚·逆冕", power=7254)]}))
-        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None: path)
+        monkeypatch.setattr(box_cache, "cache_path", lambda prefix=None, **kw: path)
         seen: dict = {}
 
         class Stub:

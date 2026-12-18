@@ -15,6 +15,10 @@
             "daily_progress_key": "幻痛囚笼"
         },
         "next": [
+            // UID 是基础能力：入口 next 首位接一下，读完 JumpBack 回来继续跑本任务
+            "[JumpBack]检查UID",
+            "[JumpBack]关闭首次说明弹窗",
+            "[JumpBack]跳过首次剧情",
             "[JumpBack]覆盖布局菜单",
             "[JumpBack]是否需要缓存",
             "[JumpBack]关闭囚笼排行榜",
@@ -119,7 +123,11 @@
         },
         "action": {
             "type": "Click"
-        }
+        },
+        // 连续挑战：这里直接点「作战开始」，不经过选人链的「清零队伍色位」，开打后复位扣次数开关
+        "next": [
+            "开战复位_扣次数"
+        ]
     },
     "关闭难度说明": {
         "recognition": {
@@ -174,6 +182,8 @@
             "囚笼_A区扫荡完毕",
             "检查主界面2",
             "[JumpBack]关闭难度说明",
+            "[JumpBack]没打满",
+            "[JumpBack]战斗结束",
             "[JumpBack]意外处理_进入作战界面",
             "挑战次数不足_弹窗"
         ]
@@ -334,6 +344,8 @@
             "囚笼_B区扫荡完毕",
             "检查主界面2",
             "[JumpBack]关闭难度说明",
+            "[JumpBack]没打满",
+            "[JumpBack]战斗结束",
             "[JumpBack]意外处理_进入作战界面",
             "挑战次数不足_弹窗"
         ]
@@ -483,6 +495,8 @@
             "囚笼_C区扫荡完毕",
             "检查主界面2",
             "[JumpBack]关闭难度说明",
+            "[JumpBack]没打满",
+            "[JumpBack]战斗结束",
             "[JumpBack]意外处理_进入作战界面",
             "挑战次数不足_弹窗"
         ]
@@ -1669,6 +1683,7 @@
         "rate_limit": 0,
         "next": [
             "[JumpBack]战斗中",
+            "战斗中_布局错误",
             "[JumpBack]载入中",
             "[JumpBack]通用处理-未下载弹窗-角色皮肤没下载-检测层",
             "战斗结束",
@@ -1808,16 +1823,18 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择角色程序": {
-                        "attach": {
-                            "cage": true
-                        }
-                    },
-                    "选择角色程序_onlyNode": {
-                        "attach": {
-                            "cage": true
+                    "patch": {
+                        "选择角色程序": {
+                            "attach": {
+                                "cage": true
+                            }
+                        },
+                        "选择角色程序_onlyNode": {
+                            "attach": {
+                                "cage": true
+                            }
                         }
                     }
                 }
@@ -1855,18 +1872,20 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择角色程序": {
-                        "attach": {
-                            "cage": true,
-                            "need_element": "ice"
-                        }
-                    },
-                    "选择角色程序_onlyNode": {
-                        "attach": {
-                            "cage": true,
-                            "need_element": "ice"
+                    "patch": {
+                        "选择角色程序": {
+                            "attach": {
+                                "cage": true,
+                                "need_element": "ice"
+                            }
+                        },
+                        "选择角色程序_onlyNode": {
+                            "attach": {
+                                "cage": true,
+                                "need_element": "ice"
+                            }
                         }
                     }
                 }
@@ -1906,18 +1925,20 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择角色程序": {
-                        "attach": {
-                            "cage": true,
-                            "need_element": "dark"
-                        }
-                    },
-                    "选择角色程序_onlyNode": {
-                        "attach": {
-                            "cage": true,
-                            "need_element": "dark"
+                    "patch": {
+                        "选择角色程序": {
+                            "attach": {
+                                "cage": true,
+                                "need_element": "dark"
+                            }
+                        },
+                        "选择角色程序_onlyNode": {
+                            "attach": {
+                                "cage": true,
+                                "need_element": "dark"
+                            }
                         }
                     }
                 }
@@ -1955,18 +1976,20 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择角色程序": {
-                        "attach": {
-                            "cage": true,
-                            "need_element": "fire"
-                        }
-                    },
-                    "选择角色程序_onlyNode": {
-                        "attach": {
-                            "cage": true,
-                            "need_element": "fire"
+                    "patch": {
+                        "选择角色程序": {
+                            "attach": {
+                                "cage": true,
+                                "need_element": "fire"
+                            }
+                        },
+                        "选择角色程序_onlyNode": {
+                            "attach": {
+                                "cage": true,
+                                "need_element": "fire"
+                            }
                         }
                     }
                 }
@@ -2000,18 +2023,20 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择角色程序": {
-                        "attach": {
-                            "cage": true,
-                            "need_element": "physical"
-                        }
-                    },
-                    "选择角色程序_onlyNode": {
-                        "attach": {
-                            "cage": true,
-                            "need_element": "physical"
+                    "patch": {
+                        "选择角色程序": {
+                            "attach": {
+                                "cage": true,
+                                "need_element": "physical"
+                            }
+                        },
+                        "选择角色程序_onlyNode": {
+                            "attach": {
+                                "cage": true,
+                                "need_element": "physical"
+                            }
                         }
                     }
                 }
@@ -2049,18 +2074,20 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择角色程序": {
-                        "attach": {
-                            "cage": true,
-                            "need_element": "lightning"
-                        }
-                    },
-                    "选择角色程序_onlyNode": {
-                        "attach": {
-                            "cage": true,
-                            "need_element": "lightning"
+                    "patch": {
+                        "选择角色程序": {
+                            "attach": {
+                                "cage": true,
+                                "need_element": "lightning"
+                            }
+                        },
+                        "选择角色程序_onlyNode": {
+                            "attach": {
+                                "cage": true,
+                                "need_element": "lightning"
+                            }
                         }
                     }
                 }
@@ -2094,16 +2121,18 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择角色程序": {
-                        "attach": {
-                            "cage": true
-                        }
-                    },
-                    "选择角色程序_onlyNode": {
-                        "attach": {
-                            "cage": true
+                    "patch": {
+                        "选择角色程序": {
+                            "attach": {
+                                "cage": true
+                            }
+                        },
+                        "选择角色程序_onlyNode": {
+                            "attach": {
+                                "cage": true
+                            }
                         }
                     }
                 }
@@ -2137,16 +2166,18 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择角色程序": {
-                        "attach": {
-                            "cage": true
-                        }
-                    },
-                    "选择角色程序_onlyNode": {
-                        "attach": {
-                            "cage": true
+                    "patch": {
+                        "选择角色程序": {
+                            "attach": {
+                                "cage": true
+                            }
+                        },
+                        "选择角色程序_onlyNode": {
+                            "attach": {
+                                "cage": true
+                            }
                         }
                     }
                 }
@@ -2180,16 +2211,18 @@
         "action": {
             "type": "Custom",
             "param": {
-                "custom_action": "PPOverride",
+                "custom_action": "Override",
                 "custom_action_param": {
-                    "选择角色程序": {
-                        "attach": {
-                            "cage": true
-                        }
-                    },
-                    "选择角色程序_onlyNode": {
-                        "attach": {
-                            "cage": true
+                    "patch": {
+                        "选择角色程序": {
+                            "attach": {
+                                "cage": true
+                            }
+                        },
+                        "选择角色程序_onlyNode": {
+                            "attach": {
+                                "cage": true
+                            }
                         }
                     }
                 }

@@ -44,6 +44,27 @@ from recognition.exclusives.PurchaseObservation import (
 from sink.resolution_check import AspectRatioChecker
 
 
+# 上游 main 合并进来的组件导入（2026-12-18）
+from action.basics.CheckUID import CheckUID
+from action.basics.ClearBoxCache import ClearBoxCache
+from action.basics.ConsumeCage import ConsumeCage
+from action.basics.MainStoryChapterSelect import MainStoryChapterSelect
+from action.basics.NextCandidate import NextCandidate
+from action.basics.PlanTeamAction import PlanTeam
+from action.basics.Override import Override
+from action.basics.ReadTeamRoster import ReadTeamRoster
+from action.basics.ScanRoles import ScanRoles
+from action.basics.SelectRole import SelectRole
+from action.basics.SiegePickRole import SiegePickRole
+from recognition.exclusives.BoxCacheFresh import BoxCacheFresh
+from recognition.exclusives.ClashPrompt import ClashPrompt
+from recognition.exclusives.TeamRosterNeeded import TeamRosterNeeded
+from recognition.exclusives.MainStoryLatestLevel import MainStoryLatestLevel
+from recognition.exclusives.MainStoryQualified import MainStoryQualified
+from recognition.exclusives.MainStoryUnfinishedChapter import (
+    MainStoryUnfinishedChapter,
+)
+
 @AgentServer.custom_recognition("D12PurchaseObservation")
 class Agent_D12PurchaseObservation(D12PurchaseObservation):
     pass
@@ -233,4 +254,58 @@ class Agent_StorySkip(StorySkip):
 
 @AgentServer.custom_action("JoystickHold")
 class Agent_JoystickHold(JoystickHold):
+    pass
+
+
+# 上游 main 合并进来的组件注册（2026-12-18）
+@AgentServer.custom_recognition("ClashPrompt")
+class Agent_ClashPrompt(ClashPrompt):
+    pass
+@AgentServer.custom_recognition("TeamRosterNeeded")
+class Agent_TeamRosterNeeded(TeamRosterNeeded):
+    pass
+@AgentServer.custom_recognition("BoxCacheFresh")
+class Agent_BoxCacheFresh(BoxCacheFresh):
+    pass
+@AgentServer.custom_action("CheckUID")
+class Agent_CheckUID(CheckUID):
+    pass
+@AgentServer.custom_action("SiegePickRole")
+class Agent_SiegePickRole(SiegePickRole):
+    pass
+@AgentServer.custom_recognition("MainStoryLatestLevel")
+class Agent_MainStoryLatestLevel(MainStoryLatestLevel):
+    pass
+@AgentServer.custom_recognition("MainStoryQualified")
+class Agent_MainStoryQualified(MainStoryQualified):
+    pass
+@AgentServer.custom_recognition("MainStoryUnfinishedChapter")
+class Agent_MainStoryUnfinishedChapter(MainStoryUnfinishedChapter):
+    pass
+@AgentServer.custom_action("MainStoryChapterSelect")
+class Agent_MainStoryChapterSelect(MainStoryChapterSelect):
+    pass
+@AgentServer.custom_action("SelectRole")
+class Agent_SelectRole(SelectRole):
+    pass
+@AgentServer.custom_action("ReadTeamRoster")
+class Agent_ReadTeamRoster(ReadTeamRoster):
+    pass
+@AgentServer.custom_action("ScanRoles")
+class Agent_ScanRoles(ScanRoles):
+    pass
+@AgentServer.custom_action("PlanTeam")
+class Agent_PlanTeam(PlanTeam):
+    pass
+@AgentServer.custom_action("ClearBoxCache")
+class Agent_ClearBoxCache(ClearBoxCache):
+    pass
+@AgentServer.custom_action("NextCandidate")
+class Agent_NextCandidate(NextCandidate):
+    pass
+@AgentServer.custom_action("ConsumeCage")
+class Agent_ConsumeCage(ConsumeCage):
+    pass
+@AgentServer.custom_action("Override")
+class Agent_Override(Override):
     pass

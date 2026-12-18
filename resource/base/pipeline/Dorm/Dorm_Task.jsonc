@@ -15,6 +15,8 @@
             "daily_progress_key": "宿舍任务"
         },
         "next": [
+            "[JumpBack]关闭首次说明弹窗",
+            "[JumpBack]跳过首次剧情",
             "宿舍内部",
             "[JumpBack]打开宿舍",
             "[JumpBack]意外点击_主界面"
@@ -22,6 +24,8 @@
     },
     "宿舍任务_领取": {
         "next": [
+            "[JumpBack]关闭首次说明弹窗",
+            "[JumpBack]跳过首次剧情",
             "今日任务已完成",
             "[JumpBack]一键领取_宿舍任务",
             "[JumpBack]关闭奖励",
@@ -482,6 +486,8 @@
     },
     "宿舍委托": {
         "next": [
+            "[JumpBack]关闭首次说明弹窗",
+            "[JumpBack]跳过首次剧情",
             "已派遣",
             "无派遣任务",
             "[JumpBack]一键派遣",

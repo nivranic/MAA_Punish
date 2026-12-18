@@ -15,6 +15,8 @@
             "daily_progress_key": "拟真围剿"
         },
         "next": [
+            "[JumpBack]关闭首次说明弹窗",
+            "[JumpBack]跳过首次剧情",
             "[JumpBack]覆盖布局菜单",
             "拟真围剿内部",
             "拟真围剿无法进入",
@@ -706,6 +708,8 @@
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
+            "[JumpBack]关闭首次说明弹窗",
+            "[JumpBack]跳过首次剧情",
             "返回指挥局主界面",
             "[JumpBack]返回主菜单",
             "[JumpBack]打开指挥局",
@@ -850,6 +854,7 @@
         "next": [
             "[Anchor]拟真围剿战斗结果",
             "[JumpBack]战斗中",
+            "战斗中_布局错误",
             "保存分数",
             "编入队伍",
             "[JumpBack]添加人物",
@@ -947,6 +952,29 @@
             "[JumpBack]确定选择"
         ]
     },
+    // Auto_Battle/Team_Roster.jsonc 的「关闭编队窗口_拟真围剿」仍引用本节点：保留一份
+    // 主分支的点按（偏左 20px 避让按钮高光）+ 2 秒过渡等待，避免该模块引用悬空。
+    "开始作战_拟真围剿_执行": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "开始作战_拟真围剿"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ClickAnchor",
+                "custom_action_param": {
+                    "x": -20,
+                    "y": 0
+                }
+            }
+        },
+        "post_delay": 2000
+    },
     "点击常序区": {
         "timeout": 5000,
         "max_hit": 5,
@@ -1028,6 +1056,8 @@
             }
         },
         "next": [
+            "[JumpBack]关闭首次说明弹窗",
+            "[JumpBack]跳过首次剧情",
             "领取本周贡献",
             "[JumpBack]打开指挥局",
             "[JumpBack]切换主界面状态"
