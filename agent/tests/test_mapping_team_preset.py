@@ -138,8 +138,9 @@ def test_switch_enters_preparation_page_and_hands_over_to_the_shared_preset_chai
     assert node["recognition"]["param"]["expected"] == "开始挑战"
     # 入口页「战斗小队」三张头像中间那张。
     assert node["action"] == {"type": "Click", "param": {"target": [900, 490]}}
-    # 不带 JumpBack：点完「使用」后由映射自己的收尾节点弹回调度表。
-    assert node["next"] == ["切换预设"]
+    # 89e101b0（12-12）：中断恢复后的「作战准备」页只有右下「作战开始」、没有右上
+    # 队伍预设，本轮队伍已锁定；所以先试「作战开始」，正常入口页再走「切换预设」。
+    assert node["next"] == ["[JumpBack]历战映射_作战开始", "切换预设"]
 
 
 def test_back_node_only_fires_on_the_preparation_page_and_has_no_next():
@@ -252,6 +253,10 @@ def _engine(tmp_path, clicks, published, *, with_task_placeholder=True, **extra)
 
     override = {
         "日常断点_历战映射": {**HIT, "timeout": 300, **FAST},
+        # 合并 main 的全局 UID 闸（UID.jsonc，2fb4223d/d292dca4）：它在入口 next
+        # 首位，离线回放没有真 UID 可读。只禁用这一个节点、生产 next 结构不动；
+        # UID 模块契约由 test_uid_module.py 单独保证。
+        "检查UID": {"enabled": False},
         SWITCH: {**HIT, **FAST},
         "切换预设": {**HIT, **FAST, **tap(1140, 40)},
         "选择预设": {**HIT, **FAST, **tap(150, 200)},

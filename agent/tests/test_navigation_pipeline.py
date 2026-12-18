@@ -161,9 +161,17 @@ def test_layout_entry_can_confirm_popup_and_resume_navigation():
     )
     general = jsonc.loads((PIPELINE / "General.jsonc").read_text(encoding="utf-8"))
 
-    # A plain terminal confirmation would end layout collection at the popup.
-    # Reuse the existing click action and jump back to the navigation choices.
-    assert "[JumpBack]确定" in layout["打开界面设置"]["next"]
+    # 7.0.0 入口链（2026-12-18 真机帧，提交 4acff6b0）：主界面右下圆环 →
+    # 系统菜单「设置」→ 键位页「前往设置」。旧 UI 的齿轮/布局菜单两步已不存在。
+    assert layout["打开界面设置"]["next"] == ["打开设置页"]
+    assert layout["打开设置页"]["next"] == ["打开键位"]
+    assert layout["打开键位"]["next"] == ["前往布局设置"]
+    # 进布局编辑器后先认引导/弹窗，再收起菜单或采集区域。
+    assert layout["前往布局设置"]["next"][0] == "关闭布局引导"
+    # 确认/返回类弹窗仍然只能作为 jumpback 回到导航选项，不能当终止步骤结束采集；
+    # 复用 General 里现成的点击动作，不另造一个只点「确定」的节点。
+    assert "[JumpBack]确定" in layout["退出布局菜单"]["next"]
+    assert "[JumpBack]返回" in layout["退出布局菜单"]["next"]
     confirmation = general["确定"]
     assert confirmation["action"]["type"] == "Click"
     assert "确定_文字" in confirmation["recognition"]["param"]["all_of"]
@@ -219,9 +227,13 @@ def test_layout_tutorial_is_handled_before_capture_and_collapse():
     layout = jsonc.loads(
         (PIPELINE / "Common/Read_Interface/Cache_Roi_Zone.json").read_text(encoding="utf-8")
     )
-    for parent, later in (("打开界面设置", "收起布局菜单"), ("收起布局菜单", "识别区域")):
-        branches = layout[parent]["next"]
-        assert branches.index("[JumpBack]关闭布局引导") < branches.index(later)
+    # 7.0.0 的入口链在「前往布局设置」之后才进布局编辑器；引导弹窗必须先于
+    # 收起菜单和采集区域被认到，否则第一次折叠点击会被教学吃掉。
+    # 「前往布局设置」的候选是普通节点（点完引导就收尾），「收起布局菜单」里是
+    # JumpBack；比较时统一去掉前缀。
+    for parent, later in (("前往布局设置", "收起布局菜单"), ("收起布局菜单", "识别区域")):
+        branches = [str(item).replace("[JumpBack]", "") for item in layout[parent]["next"]]
+        assert branches.index("关闭布局引导") < branches.index(later)
     # A tutorial can consume the first fold click; check the expanded menu again.
     assert "收起布局菜单" in layout["收起布局菜单"]["next"]
     # Do not calibrate while the menu is still expanded behind a tutorial.
@@ -375,7 +387,12 @@ def test_mapping_gates_only_map_settlement_and_drops_the_currency_retry():
     start = mapping["开始挑战"]
     gate = mapping[name]
     assert start["next"] == [
+        # 合并 main 新增的两个候选，相对位置与 main 一致：
+        # 历战_对刀 = 神威对刀连点提示（808bc13a）；战斗中_布局错误 = 倾斜暂停
+        # 按钮提示（b9b4a4a1）。mine 自己的结算/重试链保持原顺序。
+        "[JumpBack]历战_对刀",
         "[JumpBack]战斗中",
+        "战斗中_布局错误",
         "[JumpBack]确定",
         name,
         "[JumpBack]战斗失败_历战",
@@ -416,7 +433,11 @@ def test_mapping_gates_only_map_settlement_and_drops_the_currency_retry():
     }
     assert gate["action"] == {"type": "DoNothing"} and gate["next"] == ["结算"]
     assert gate["pre_delay"] == gate["post_delay"] == gate["rate_limit"] == 0
-    assert {key for key, node in mapping.items() if name in node.get("next", [])} == {"开始挑战"}
+    # 89e101b0 起，中断恢复页的「作战开始」变体也把同一张结算准入表当候选，
+    # 所以引用方是两个入口页，不是一个。
+    assert {key for key, node in mapping.items() if name in node.get("next", [])} == {
+        "开始挑战", "历战映射_作战开始",
+    }
     assert mapping["历战映射_成员整备作战接续"]["next"] == [
         "[JumpBack]战斗中",
         "[JumpBack]确定",
@@ -587,10 +608,22 @@ def test_shared_battle_start_consumers_are_frozen():
         ("使用预设", "Role_Selection.jsonc"),
         # 写入预设队伍色位 now runs before 使用预设 and hands over to it.
         ("开始挑战", "HighRankMapping.jsonc"),
+        # main b1f475c2：历战映射开战前读一遍编队（mine 任务入口 next 里以
+        # [JumpBack]历战_战前读编队 接入），三个节点共用共享启动按钮。
+        ("历战_战前读编队", "HighRankMapping.jsonc"),
+        ("历战_退回作战准备", "HighRankMapping.jsonc"),
+        ("成员整备_读编队", "HighRankMapping.jsonc"),
         ("作战界面", "Simulated_Siege.jsonc"),
         # R01 的固定坐标捷径不算 next-list 消费者；冲突确认另有共享启动路径。
         ("确认进入战斗冲突", "Roguelike_1/Roguelike_1.jsonc"),
-        ("战斗事件_厄愿潮声", "Roguelike_2/Roguelike_2.jsonc"),
+        # Select_Role 是 main 的选人链（本次合并按 lead 决策保留：main 的
+        # Phantom_Pain_Cage/War_Zone 引用它的 开战复位_扣次数，删掉会悬空）；
+        # mine 的流程不经过这条链，这里只是登记它也是共享启动按钮的消费者。
+        ("写色位_B", "Select_Role.jsonc"),
+        ("肉鸽_写色位", "Select_Role.jsonc"),
+        ("返回_收尾", "Select_Role.jsonc"),
+        # R2 不再直接消费共享 作战开始：main 拆出 Roguelike_2_Battle.jsonc 后，
+        # 战斗事件走自己的 作战开始_厄愿潮声 门，里面用 作战开始识别 做条件。
         ("肉鸽战斗_寒境曙光", "Roguelike_4/Roguelike_4.jsonc"),
     }
     found = set()
@@ -655,7 +688,13 @@ def test_battlefield_battle_button_taps_a_fixed_center_point():
     assert action["param"]["custom_action"] == "ClickAnchor"
     assert action["param"]["custom_action_param"] == {"position": "center"}
     assert "target_offset" not in action["param"]
-    assert node["next"] == ["打开资源"]
+    # 合并 main 252809be：点开作战面板先处理玩法首次说明弹窗和开场剧情，
+    # 两者都是 jumpback，处理完回到本节点再点「打开资源」。
+    assert node["next"] == [
+        "[JumpBack]关闭首次说明弹窗",
+        "[JumpBack]跳过首次剧情",
+        "打开资源",
+    ]
 
 
 def test_battlefield_auto_and_multi_challenge_branches_stay_wired():

@@ -121,10 +121,18 @@ def test_daily_activity_reads_complete_numerator_without_the_denominator(value, 
     for node in candidates.values():
         param = node["recognition"]["param"]
         x, y, width, height = param["roi"]
-        # The three-digit numerator occupies this whole region. Its rightmost
-        # digit must not be cropped, and the adjacent /100 is not the score.
-        assert x <= 340 and x + width >= 424 and x + width <= 429
-        assert y <= 665 and y + height >= 698
+        # 7.0.0 帧实测（debug/20261217-7.0.0-daily-fail.png；证据见
+        # docs/游戏客户端版本适配-20261217/更新与验证记录.md §8.1）："135" 的墨迹在
+        # x 303..399、y 634..677（含），"/100" 的斜杠起于 x=403。旧 ROI [328,655,100,49]
+        # 在 7.0.0 上裁掉首位 1、上半截，还框进 "/10"，真机读成 "35/10"；新窗口
+        # [292,625,104,58] 命中完整 "135"（0.999994）。边界按这个实测窗口卡：
+        # 左缘晚于首位墨迹 → 135 会读成 35（正好落进 20-39 档）；
+        # 纵向没盖住整行 → OCR 残字；右缘收进 396 → 末位不完整；
+        # 右缘到 403 或更右 → 把 "/100" 框进来（旧窗口 428 读到 "/10"）。
+        # y + height 是开区间，所以要 ≥ 墨迹末行 677 的下一行 678。
+        assert x <= 303
+        assert y <= 634 and y + height >= 678
+        assert 396 <= x + width < 403
         assert param["only_rec"] is True
         assert re.search(param["expected"], "130/100") is None
     matches = [name for name, node in candidates.items()
