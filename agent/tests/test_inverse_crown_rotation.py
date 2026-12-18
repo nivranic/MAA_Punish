@@ -138,7 +138,7 @@ def test_a_replaced_rotation_role_is_recognized_like_an_ordinary_member(monkeypa
 
     monkeypatch.setattr(session_module, "is_cls_on_field", lambda *_args: False)
     monkeypatch.setattr(
-        session_module, "detect_current_role", lambda *args, **kwargs: ("万事·明晰梦", "GeneralFight"),
+        session_module, "detect_current_role", lambda *args, **kwargs: ("万事·明晰梦", "LucidDreamer"),
     )
     assert combat.refresh_field_role(combat.roles["B"]) is True
     assert combat.team.current == "R" and not combat._standing_replaced

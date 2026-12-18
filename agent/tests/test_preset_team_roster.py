@@ -106,7 +106,9 @@ def test_starter_button_text():
 def test_roster_binds_each_member_script():
     names = {"B": "露西亚·逆冕", "R": "万事·明晰梦", "Y": "布偶熊·骇影"}
     roster, role_names = preset.preset_team_roster(PresetCards(dict(names), {"B", "R", "Y"}, {"R"}))
-    assert roster == {"B": "InverseCrown", "R": "GeneralFight", "Y": "Spectre"}
+    # 7.0.0 合并后「万事·明晰梦」有专属脚本（LucidDreamer）；旧断言按通用占位，
+    # 是 main 补上森息/破渊/明晰梦之前的快照。
+    assert roster == {"B": "InverseCrown", "R": "LucidDreamer", "Y": "Spectre"}
     assert role_names == names
 
 
@@ -119,7 +121,7 @@ def test_empty_cards_leave_slots_empty():
 def test_unread_member_keeps_generic_placeholder():
     names = {"B": "露西亚·逆冕", "R": "万事·明晰梦", "Y": None}
     roster, role_names = preset.preset_team_roster(PresetCards(names, {"B", "R", "Y"}, {"R"}))
-    assert roster == {"B": "InverseCrown", "R": "GeneralFight", "Y": "GeneralFight"}
+    assert roster == {"B": "InverseCrown", "R": "LucidDreamer", "Y": "GeneralFight"}
     assert role_names == {"B": "露西亚·逆冕", "R": "万事·明晰梦", "Y": ""}
 
 
@@ -133,10 +135,18 @@ def test_off_red_starter_needs_attack_templates():
     names = {"B": "露西亚·逆冕", "R": "万事·明晰梦", "Y": "布偶熊·骇影"}
     # 逆冕在蓝位首发：开场认得出，进战后由场上校验把当前色位改过去。
     starter = PresetCards(names, {"B", "R", "Y"}, {"B"})
-    assert preset.preset_team_roster(starter)[0] == {"B": "InverseCrown", "R": "GeneralFight", "Y": "Spectre"}
-    # 万事在蓝位首发：没有 attack_template，实名名单会把红位的脚本套在他身上。
+    assert preset.preset_team_roster(starter)[0] == {
+        "B": "InverseCrown", "R": "LucidDreamer", "Y": "Spectre",
+    }
+    # 蓝位首发换成没有专属脚本的通用角色：实名名单会把红位的脚本套在他身上，
+    # 只能退回占位名单。7.0.0 合并后明晰梦已有专属脚本，不再适合当反例。
+    generic = {"B": "亚里莎·回音", "R": "露西亚·逆冕", "Y": "布偶熊·骇影"}
+    assert preset.preset_team_roster(PresetCards(generic, {"B", "R", "Y"}, {"B"})) == PLACEHOLDER
+    # 反向对照：明晰梦现在能按专属脚本绑定（合并后新增能力）。
     swapped = {"B": "万事·明晰梦", "R": "露西亚·逆冕", "Y": "布偶熊·骇影"}
-    assert preset.preset_team_roster(PresetCards(swapped, {"B", "R", "Y"}, {"B"})) == PLACEHOLDER
+    assert preset.preset_team_roster(PresetCards(swapped, {"B", "R", "Y"}, {"B"}))[0] == {
+        "B": "LucidDreamer", "R": "InverseCrown", "Y": "Spectre",
+    }
     # 读不到首发按红位算。
     assert preset.preset_team_roster(PresetCards(names, {"B", "R", "Y"}, set()))[0]["B"] == "InverseCrown"
 
@@ -176,7 +186,7 @@ def test_run_publishes_real_names_and_clears_declared_starter():
     previous = {"R": "InverseCrown", "B": "", "Y": "", "current": "R",
                 "role_names": {"R": "露西亚·逆冕", "B": "", "Y": ""}}
     attach = run(scene(**ICE, previous=previous))
-    assert attach == {"R": "GeneralFight", "B": "InverseCrown", "Y": "Spectre", "current": "",
+    assert attach == {"R": "LucidDreamer", "B": "InverseCrown", "Y": "Spectre", "current": "",
                       "role_names": {"R": "万事·明晰梦", "B": "露西亚·逆冕", "Y": "布偶熊·骇影"}}
 
 

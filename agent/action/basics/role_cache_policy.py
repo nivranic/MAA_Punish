@@ -36,6 +36,40 @@ def cache_path(prefix: str | None = None) -> Path:
     return base_dir / "role_cache.json"
 
 
+def resolve_cache_prefix(
+    attach: dict | None = None,
+    param: dict | None = None,
+    cache_data: dict | None = None,
+) -> str:
+    """按 attach > param > 缓存文件 的优先级取当前账号的缓存前缀。"""
+    attach = attach or {}
+    param = param or {}
+    if "cache_prefix" in attach:
+        return normalize_cache_prefix(attach["cache_prefix"])
+    if "cache_prefix" in param:
+        return normalize_cache_prefix(param["cache_prefix"])
+    if cache_data and "cache_prefix" in cache_data:
+        return normalize_cache_prefix(cache_data["cache_prefix"])
+    return ""
+
+
+def resolve_cache_prefix_source(
+    attach: dict | None = None,
+    param: dict | None = None,
+    cache_data: dict | None = None,
+) -> str:
+    """说明前缀从哪来，供日志和失败文案定位。"""
+    attach = attach or {}
+    param = param or {}
+    if "cache_prefix" in attach:
+        return "attach.cache_prefix"
+    if "cache_prefix" in param:
+        return "param.cache_prefix"
+    if cache_data and "cache_prefix" in cache_data:
+        return "cache_data.cache_prefix"
+    return "default"
+
+
 def normalize_frequency(value: Any) -> str:
     if isinstance(value, str):
         key = value.strip().lower()

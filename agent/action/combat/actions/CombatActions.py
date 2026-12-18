@@ -41,13 +41,14 @@ from action.combat.input_control import CombatHoldYielded, CombatInputError
 from action.combat.reactive_dodge import auto_dodge
 from action.combat.qte_release import click_any_release_qte
 from action.combat.actions.assist_state import AssistReleaseTracker
+from action.combat.actions.battle_snapshot import BattleSnapshot
 from action.combat.actions.signal_ball_layout import (
     SIGNAL_BALL_SLOT_CENTERS,
     SIGNAL_BALL_SLOT_COUNT,
     signal_ball_slot_centers,
     slot_index_from_box,
 )
-from action.combat.actions.signal_ball_strategy import find_elimination_target
+from action.combat.actions.signal_ball_strategy import EliminationPlan, find_elimination_target
 from action.combat.timing import DEFAULT_ACTIVE_TICK, active_delay
 from logger_component import LoggerComponent
 
@@ -104,6 +105,14 @@ class CombatActions:
         self._frame_seq += 1
         return capture_frame(self.context, combat)
 
+    def vision_frame(self, *, fresh: bool = False) -> Any:
+        """取当前画面，供角色专属视觉判据复用，避免各自重复写截屏逻辑。
+
+        合并上游 main 时补入（2026-12-18）：main 新增的 feral/limpidity/anabasis
+        轮换都在动作层调这个方法，mine 侧只有 ``_get_image``。
+        """
+        return self._get_image(fresh=fresh)
+
     def _invalidate_frame(self) -> None:
         combat = self._combat_task()
         scope = getattr(combat, "input_scope", None)
@@ -111,6 +120,12 @@ class CombatActions:
             scope.invalidate_frame()
         if combat is not None:
             combat.frame = None
+
+    def _record_ball_elimination(self, count: int = 1) -> None:
+        """把消球次数记入本场遥测（仅计数，不影响决策；main 的 Phase 0 语义）。"""
+        combat = self._combat_task()
+        if combat is not None:
+            combat.telemetry.ball_eliminations += count
 
     def tap_primary_input(self, node_name, *, start_deadline=None, should_stop=None, same_frame_hp=None,
                           yield_on_end=False):
@@ -462,12 +477,18 @@ class CombatActions:
         )
         return self.context.run_action("松开闪避")
 
-    def ball_elimination_target(self, target: int = 2):
+    def ball_elimination_target(
+        self, target: int | EliminationPlan = 2, *, auto_dodge: bool = True,
+    ):
         """
         指定消球位置
         消除指定位置的信号球。
+        传 ``plan_signal_ball_elimination()`` 的返回值（``EliminationPlan``）或槽号均可。
         :param target: 消球位置（1~8），默认2
+        :param auto_dodge: 是否先跑一次自动闪避（长按连招里会关掉，main 的角色脚本依赖）
         """
+        if isinstance(target, EliminationPlan):
+            target = target.target
         target = abs(target)
         if target == 0:
             target = 2
@@ -476,10 +497,13 @@ class CombatActions:
         try:
             if self.context.tasker.stopping:
                 return False
-            self._auto_dodge()
-            if self.context.tasker.stopping:
-                return False
-            return self.context.run_action(f"消球{target}")
+            if auto_dodge:
+                self._auto_dodge()
+                if self.context.tasker.stopping:
+                    return False
+            result = self.context.run_action(f"消球{target}")
+            self._record_ball_elimination()
+            return result
         finally:
             self._invalidate_frame()
 
@@ -499,7 +523,10 @@ class CombatActions:
         try:
             if self.context.tasker.stopping:
                 return False
-            return self._run_burst_inputs(f"消球{target}", count, interval)
+            if self._run_burst_inputs(f"消球{target}", count, interval):
+                self._record_ball_elimination(count)
+                return True
+            return False
         finally:
             self._invalidate_frame()
 
@@ -692,6 +719,31 @@ class CombatActions:
             image = self._get_image(fresh=fresh)
         energy_result = self._run_recognition("技能_能量条", "技能_能量条", image)
         return bool(energy_result and energy_result.hit)
+
+    def _observations(self, image: Any) -> list:
+        """统一的球色识别入口：mine 的槽位布局 + 三色 TemplateMatch；失败返回 []。
+
+        合并 main 的轮切（feral/lucid_dreamer/anabasis）后，``build_snapshot`` 与
+        消球决策共用这个策略点；测试也在这里注入回放序列。
+        """
+        try:
+            return self._detect_signal_ball_status(image)
+        except _RECOGNITION_INFRA_ERRORS:
+            self.logger.exception("信号球识别异常")
+            return []
+
+    def build_snapshot(self, image: Any | None = None) -> BattleSnapshot:
+        """从同一帧组装感知快照；策略只读快照，不重复截屏（main 的 Step 2 语义）。"""
+        if image is None:
+            image = self._get_image(fresh=True)
+        role = getattr(self, "_role", None)
+        return BattleSnapshot(
+            ball_sequence=tuple(self._observations(image)),
+            ball_count=self.count_signal_balls(image=image),
+            energy_ready=self.check_Skill_energy_bar(image=image),
+            current_color=getattr(role, "color", "R"),
+            current_cls=getattr(role, "cls_name", ""),
+        )
 
     def _detect_signal_ball_status(self, image) -> list:
         """三色 TemplateMatch → 长度 8 的状态表；基础设施失败返回 []。"""

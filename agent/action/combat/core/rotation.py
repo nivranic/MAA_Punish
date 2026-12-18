@@ -33,6 +33,9 @@ from action.combat.core.role import BaseRole
 class Rotation(BaseRole):
     """共用开场锁定、长按期间的状态检查和必杀收尾。"""
 
+    # 轮切角色每拍读 CombatTask.snapshot；旧角色不读，会话层据此决定要不要组装快照。
+    NEEDS_SNAPSHOT = True
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.reset_state()

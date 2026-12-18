@@ -24,7 +24,8 @@ BASE_CORE = ("红网", "深红内", "深红囚影", "囚影", "誓焰", "超刻"
 
 
 def _slot_lists(locale: str) -> list[tuple[str, ...]]:
-    path = ROOT / f"resource/{locale}/pipeline/Roguelike_2/Roguelike_2.jsonc"
+    # 合并 7.0.0 后肉鸽 2 的节点按界面拆成独立文件，选人白名单在 _Recruit.jsonc。
+    path = ROOT / f"resource/{locale}/pipeline/Roguelike_2/Roguelike_2_Recruit.jsonc"
     data = jsonc.loads(path.read_text(encoding="utf-8"))
     lists = []
     for name in SLOTS:

@@ -36,7 +36,7 @@ class TestRosterMissing:
             "R": GENERIC_CLS_NAME,
             "B": "",
             "Y": "",
-            "names": {"R": "", "B": "", "Y": ""},
+            "role_names": {"R": "", "B": "", "Y": ""},
             "source": "preset",
         }
         assert roster_missing(_context(attach)) is True
@@ -51,7 +51,7 @@ class TestRosterMissing:
             "R": GENERIC_CLS_NAME,
             "B": "",
             "Y": "",
-            "names": {"R": "21号·森息", "B": "", "Y": ""},
+            "role_names": {"R": "21号·森息", "B": "", "Y": ""},
         }
         assert roster_missing(_context(attach)) is False
 

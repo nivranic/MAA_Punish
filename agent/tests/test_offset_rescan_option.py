@@ -7,6 +7,7 @@ a missing or incomplete offset file is captured whatever the cadence.
 from copy import deepcopy
 import datetime as dt
 import json
+import jsonc
 import os
 from pathlib import Path
 import time
@@ -79,7 +80,7 @@ def test_resource_entry_stays_disabled_without_the_option():
 def test_every_case_keeps_the_node_the_crown_specialty_validates(name):
     nodes = json.loads((ROOT / "resource/base/pipeline/Common/Read_Interface/Read_Zone.json")
                       .read_text(encoding="utf-8"))
-    capture = json.loads((ROOT / "resource/base/pipeline/Common/Read_Interface/Cache_Roi_Zone.json")
+    capture = jsonc.loads((ROOT / "resource/base/pipeline/Common/Read_Interface/Cache_Roi_Zone.json")
                          .read_text(encoding="utf-8"))
     node = deepcopy(nodes[ENTRY])
     node.update(deepcopy(_entry_override(name)))
@@ -100,7 +101,7 @@ def test_manual_scan_task_is_in_the_tools_group_and_reuses_the_capture_chain():
     assert task["name"] == SCAN_TASK and task["group"] == ["tools"]
     # The same chain the battle entries use: the manual scan records scanned_at too.
     assert task["entry"] == "缓存ROI偏移配置"
-    chain = json.loads((ROOT / "resource/base/pipeline/Common/Read_Interface/Cache_Roi_Zone.json")
+    chain = jsonc.loads((ROOT / "resource/base/pipeline/Common/Read_Interface/Cache_Roi_Zone.json")
                        .read_text(encoding="utf-8"))
     assert chain["识别区域"]["action"]["param"]["custom_action"] == "LoadROIZone"
     assert chain["识别区域"]["action"]["param"]["custom_action_param"]["from_screen"] is True

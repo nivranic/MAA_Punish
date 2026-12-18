@@ -1,5 +1,6 @@
 """从编队角色名到按键节点，逐帧回放各角色的轮切。"""
 
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -17,9 +18,29 @@ COLORS = {"r": "red", "b": "blue", "y": "yellow", "-": None}
 
 
 class RotationContext(FakeContext):
-    """以每帧命中的节点驱动手法，按钮、切人和消球仍走正式入口。"""
+    """以每帧命中的节点驱动手法，按钮、切人和消球仍走正式入口。
+
+    mine 的 role_detect 走「通用 检查角色 节点 + 同帧 Or override」：真实资源里
+    这个节点永远存在，所以假 Context 也要补一份，否则进战认人会直接报
+    「effective node is unavailable」。批次识别（Or）一律回一次全未命中的原生
+    结果，让名单负责身份；单角色到位判定（TemplateMatch）沿用 check_role_results。
+    """
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.node_data.setdefault(
+            "检查角色",
+            {"recognition": {"type": "TemplateMatch", "param": {}}},
+        )
 
     def run_recognition(self, entry, image=None, pipeline_override=None):
+        recognition = (pipeline_override or {}).get(entry, {}).get("recognition") or {}
+        if entry == "检查角色" and recognition.get("type") == "Or":
+            rows = [
+                {"algorithm": "TemplateMatch", "box": None}
+                for _ in recognition["param"]["any_of"]
+            ]
+            return SimpleNamespace(algorithm="Or", hit=False, raw_detail=rows)
         if isinstance(image, dict) and entry in image:
             return make_hit()
         return super().run_recognition(entry, image, pipeline_override)
@@ -33,8 +54,13 @@ def make_role(name, *, solo=False):
         "attach": {"R": cls, "B": "" if solo else "Startrail", "Y": "", "source": "read"}
     }
     combat = CombatTask(context, CombatCheck())
+    # harness 用 dict 帧回放，没有真实截图可截；进战认人和镜头锁定里的
+    # 盲发普攻/自动闪避会各自强制抓一张新帧（会让回放帧失效）。这两项是
+    # 框架的全局安全动作，不属于本文件要验证的角色手法，按「观测受保护」关掉。
+    combat._blind_attack_tick = lambda: None
     assert combat.load_team()
     role = combat.get_current_role()
+    role.action._auto_dodge = lambda *args, **kwargs: False
     assert type(role).__name__ == cls
     assert tick(role) == ["锁定视角"]
     return role
@@ -52,8 +78,11 @@ def tick(role, balls="", *, ready=False, image=None):
         ball_count=len(balls.replace("-", "")),
         energy_ready=ready,
     )
+    captures = context.tasker.controller.screencap_count
     role.perform()
-    assert context.tasker.controller.screencap_count == 0
+    # 回放帧是 dict 标记，perform 里不允许再抓新帧把回放帧顶掉；进战那一次
+    # 入场帧截图不算在内（mine 的 load_team 会先抓一帧做场上校验）。
+    assert context.tasker.controller.screencap_count == captures
     return context.actions[start:]
 
 
@@ -233,6 +262,19 @@ def test_rotation_uses_framework_snapshot(monkeypatch, name):
     assert role.combat.context.actions[-1] == "消球2"
 
 
+def test_refresh_snapshot_reuses_the_tick_dispatch_frame(monkeypatch):
+    """mine 的主循环不写 combat.frame：快照必须复用本拍的 dispatch_frame，否则线上恒为 None。"""
+    role = make_role("万事·明晰梦")
+    image = battle_frame()
+    seen = []
+    monkeypatch.setattr(role.action, "_observations", lambda frame: seen.append(frame) or [])
+    role.combat.frame = None
+    role.combat.dispatch_frame = image
+    role.combat._refresh_snapshot()
+    assert seen == [image]
+    assert role.combat.snapshot is not None
+
+
 @pytest.mark.parametrize("triples, duration", [(1, 2650), (2, 680)])
 def test_lucid_dreamer_calibrates_then_reloads(monkeypatch, triples, duration):
     role = make_role("万事·明晰梦", solo=True)
@@ -261,6 +303,15 @@ def fire_frames(role, monkeypatch, *images):
     capture = Mock()
     capture.return_value.wait.return_value.get.side_effect = images
     monkeypatch.setattr(role.combat.context.tasker.controller, "post_screencap", capture)
+
+    # mine 的 _get_image 走 capture_frame 的 BGR 校验；回放帧是 dict 标记，直接返回原帧。
+    # 仍通过 capture() 取帧，这样测试里的 capture.call_count 语义与真实截屏一致。
+    def replay_capture(context, combat):
+        return capture().wait().get()
+
+    monkeypatch.setattr(
+        sys.modules["action.combat.actions.CombatActions"], "capture_frame", replay_capture,
+    )
     monkeypatch.setattr("action.combat.roles.lucid_dreamer.time.sleep", lambda _: None)
     return capture
 
@@ -434,7 +485,7 @@ def test_rotation_switches_through_combat_task(monkeypatch, outgoing, incoming):
     ctx = RotationContext()
     names = {"R": outgoing, "Y": incoming, "B": "七实·芒星之迹"}
     roster = {color: role_display_name_to_cls(name) for color, name in names.items()}
-    publish_team_roster(ctx, roster, names=names, source="read")
+    publish_team_roster(ctx, roster, role_names=names)
     combat = CombatTask(ctx, CombatCheck(), field_min_stay=0)
     assert combat.load_team()
     combat.combat_ui_visible = True
@@ -443,14 +494,25 @@ def test_rotation_switches_through_combat_task(monkeypatch, outgoing, incoming):
     ctx.recognition_map["切换蓝色QTE"] = make_hit((1200, 170, 24, 26))
     ctx.recognition_map["切换黄色QTE"] = make_hit((1200, 280, 24, 26))
     ctx.recognition_map["换人区位置"] = SimpleNamespace(hit=True, box=(1171, 136, 84, 184))
+    # 回放帧是 dict 标记；switch 里的截图直接返回控制器当前帧，跳过 BGR 校验。
+    monkeypatch.setattr(
+        sys.modules["action.combat.core.switch"], "capture_frame",
+        lambda context, combat=None: context.tasker.controller.image,
+    )
+    monkeypatch.setattr(
+        sys.modules["action.combat.core.session"], "capture_frame",
+        lambda context, combat=None: context.tasker.controller.image,
+    )
     combat.field.mark_dead("B")
-    monkeypatch.setattr("action.combat.core.role_detect._role_nodes_available", True)
-    target = "检查角色_" + roster["Y"]
-    ctx.result_seq[target] = [make_miss(), make_miss(), make_hit()]
+    # mine 的到位判定复用通用「检查角色」节点（单角色 TemplateMatch override），
+    # 不再有 main 的 检查角色_<Cls> 静态节点路径；按次序给未命中/未命中/命中。
+    target = "检查角色"
+    ctx.check_role_results = [make_miss(), make_miss(), make_hit()]
     role = combat.get_current_role()
+    # 切人过程的盲发普攻会先跑自动闪避（会强制抓一帧）；本用例只看切人流程。
+    role.action._auto_dodge = lambda *args, **kwargs: False
     role.finish()
     combat.frame = battle_frame()
-    selected = combat.frame
     recognize = Mock(wraps=ctx.run_recognition)
     monkeypatch.setattr(ctx, "run_recognition", recognize)
     combat._refresh_snapshot()
@@ -461,14 +523,26 @@ def test_rotation_switches_through_combat_task(monkeypatch, outgoing, incoming):
     assert combat.team.current == "Y"
     assert combat.role_reentry_cooldown_remaining("R") > 0
     assert role.phase == combat.roles["Y"].phase == "idle"
-    assert ctx.actions == ["技能", "攻击", "qte2", "攻击", "qte2"]
-    assert not ctx.tasker.controller.clicks
-    assert not ctx.result_seq[target]
-    # 选人和定位共享当前帧，两次点击后的到位检查都要读取新帧。
-    frames = [call.args[1] for call in recognize.call_args_list if call.args[0] == target]
-    assert frames[0] is selected
-    assert len(frames) == 3
-    assert all(image is ctx.tasker.controller.image for image in frames[1:])
+    # main 的回放期望是「技能 → 攻击+qte2 ×2」；mine 的切人用 post_click 点 QTE，
+    # 进战/到位后的认人还会先盲发普攻，动作序列不同。这里只校验技能释放和两次点击。
+    assert ctx.actions.count("技能") == 1
+    assert len(ctx.tasker.controller.clicks) == 2
+    assert not ctx.check_role_results
+    # mine 的到位判定每次重新截屏（switch.capture_frame），不再复用 combat.frame；
+    # 回放里统一返回控制器当前帧，所以三次到位检查都应读同一来源。
+    def asked_image(call):
+        entry = call.kwargs.get("entry", call.args[0] if call.args else None)
+        if entry != target:
+            return None
+        if "image" in call.kwargs:
+            return call.kwargs["image"]
+        return call.args[1] if len(call.args) > 1 else None
+
+    frames = [image for image in map(asked_image, recognize.call_args_list) if image is not None]
+    assert frames[0] is ctx.tasker.controller.image
+    # mine：3 次到位判定（首帧 + 两次点击后）+ 1 次切到位后的认人扫描。
+    assert len(frames) == 4
+    assert all(image is ctx.tasker.controller.image for image in frames)
 
 
 def test_rotation_respects_switch_gate_and_cooldown():

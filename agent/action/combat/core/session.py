@@ -33,11 +33,14 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from action.combat.capture import FrameMetadata, capture_frame
+from action.combat.actions.battle_snapshot import BattleSnapshot
 from action.combat.input_control import CombatInputError
 from action.combat.config.inverse_crown_profile import (
     InverseCrownProfile,
     InverseCrownUnavailable,
 )
+from action.combat.core.field import FieldTracker
+from action.combat.core.opening_switch import keep_main_only, opening_switch_to_red
 from action.combat.core.provider import (
     BaseCombatCheck,
     ExplicitTeamEntryError,
@@ -67,6 +70,7 @@ from action.combat.core.team import (
     load_team_roster_from_context, role_display_name_to_cls,
 )
 from action.combat.timing import active_delay
+from action.combat.telemetry import CombatTelemetry
 from action.combat.config.LoadSetting import ROLE_ACTIONS
 from logger_component import LoggerComponent
 from audit_config import AUDIT_CONFIG
@@ -146,6 +150,8 @@ class CombatTask:
     SWITCH_VERIFY_POLL = 0.05
     SWITCH_STUB = False
     SWITCH_DISABLED = False
+    # 全局选项「战斗换人」写进这个低代码节点的 enabled；切人前读取（main 的 7.0.0 选项）。
+    SWITCH_GATE_NODE = "换人开关"
     ROLE_BINDING_HISTORY_LIMIT = 64
     # R03 身份守卫：瞬时不可观察（开场演出/大招过场/技能特效遮 HUD）的宽限预算。
     # 预算内跳过输入等待观察恢复；确认后清零；超时仍按 unknown 拒绝（fail-closed）。
@@ -252,6 +258,8 @@ class CombatTask:
         self.team: TeamSnapshot | None = None
         self.roles: dict[str, BaseRole] = {}
         self.current_role_name: str = ""
+        # main 的轮切角色（feral/lucid_dreamer/anabasis）每拍读这个快照；mine 的旧角色不读。
+        self.snapshot: BattleSnapshot | None = None
         self._last_field_cls: str = ""
         # 进战时发布过实名的色位（预设编队）。这里的 GeneralFight 是确定的成员，不是占位。
         self._confirmed_role_names: dict[str, str] | None = None
@@ -270,6 +278,15 @@ class CombatTask:
 
         self._logger_component = LoggerComponent(__name__)
         self.logger = self._logger_component.logger
+
+        # 7.0.0 合并 main 的轮切/队友首发：main 的 CombatTask 用 telemetry 记本场计数、
+        # 用 FieldTracker 跟踪「场上是谁」（血量上限→身份/阵亡）。mine 的出招与切人
+        # 仍是原有逻辑，这两个对象做旁路记录；opening_switch 的名单裁剪见 load_team。
+        self.field = FieldTracker(self)
+        self.telemetry = CombatTelemetry()
+        # opening_switch_to_red 的结果：None=没开/没做，True/False=切人结果。
+        self._opening_switched: bool | None = None
+        self._combat_started_at = 0.0
 
     @property
     def combat_ui_lost_elapsed(self) -> float:
@@ -301,6 +318,11 @@ class CombatTask:
             self._combat_ui_missing_since = None
             self.combat_ui_visible = True
             self.logger.info("进入战斗")
+            self._combat_started_at = time.monotonic()
+            self.telemetry.reset(now=self._combat_started_at)
+            # 队友首发时先切回红位（主角色），之后照旧单人作战；开关见 core/opening_switch.py。
+            # 结果只供 load_team 决定要不要把名单裁成单人（切人没确认成功时不动名单）。
+            self._opening_switched = opening_switch_to_red(self.context, self.logger)
 
             self._loading_entry_team = True
             try:
@@ -649,6 +671,7 @@ class CombatTask:
     def perform(self) -> None:
         """dispatch 当前角色 do_perform。"""
         self.loop_count += 1
+        self.telemetry.loops += 1
         role = self.get_current_role()
         if role is None:
             return
@@ -676,10 +699,38 @@ class CombatTask:
         )
         if self._rotation_opener(role):
             return
+        # 只有轮切角色（Rotation）读 snapshot；旧角色不组装，避免每拍多跑识别。
+        # 测试会自己先造好并注入，只有缺省时才组装（避免多截一帧）。
+        if self.snapshot is None and getattr(role, "NEEDS_SNAPSHOT", False):
+            self._refresh_snapshot()
         role.perform()
+        self.snapshot = None
+
+    def _refresh_snapshot(self) -> None:
+        """用本 tick 已截的帧组装感知快照；策略只读快照，不重复截屏。"""
+        role = self.get_current_role()
+        # mine 的主循环把本拍帧放在 dispatch_frame（frame 只给测试/特例用）。
+        image = self.frame if self.frame is not None else self.dispatch_frame
+        if role is None or image is None:
+            self.snapshot = None
+            return
+        build_snapshot = getattr(getattr(role, "action", None), "build_snapshot", None)
+        if build_snapshot is None:
+            # 旧角色/测试替身没有感知快照能力，不参与轮切读快照。
+            self.snapshot = None
+            return
+        snapshot = build_snapshot(image)
+        try:
+            qte_colors = self.combat_check.detect_qte_colors(self.context, self)
+        except Exception:  # noqa: BLE001 - QTE 感知失败不应中断战斗
+            qte_colors = []
+        self.snapshot = snapshot.with_qte(tuple(qte_colors))
 
     # 冰队轮切顺序（类名）：逆冕 → 骇影 → 万事 → 逆冕。用户 11-09 录屏战区段一圈约 44 s。
-    ICE_ROTATION = ("InverseCrown", "Spectre", "GeneralFight")
+    # 7.0.0 合并前万事还没有专属脚本，名单里是 GeneralFight 占位；合并后 LoadSetting 把
+    # 「万事·明晰梦」映射到 LucidDreamer，真实冰队集合是 {InverseCrown, Spectre, LucidDreamer}。
+    # 这里不改的话 _ice_rotation_team() 永远为假，开场换逆冕和实名位免扫描会静默失效。
+    ICE_ROTATION = ("InverseCrown", "Spectre", "LucidDreamer")
     # 开场换逆冕只在这个时间窗内尝试（切人失败会把当前角色的阶段重置成 idle，不能一直试）。
     # 2026-12-11 囚笼 c18 C 区：第一次尝试 0.6 秒就失败，万事的一拍打了 9.6 秒，下一拍正好到 10 秒窗口的边，
     # 开场随即作废。窗口放到 20 秒，给慢一拍留出再试一次的余量。
@@ -779,7 +830,8 @@ class CombatTask:
     def slot_identity_confirmed(self, color: str) -> bool:
         """这个色位的成员进战时发布过实名（预设编队）。
 
-        发布过实名的 GeneralFight 是确定的通用角色，不是等场上识别来补全的占位。
+        发布过实名的色位是确定的成员，不是等场上识别来补全的占位；既包括没有专属脚本的
+        GeneralFight，也包括 7.0.0 合并后新增的专属脚本（如 LucidDreamer）。
         2026-12-09 战区：逆冕离场换万事，切人 0.2 秒就「到位」、一下没点，名单还被改成
         「R 位是逆冕」，之后两场都切不回来。
         """
@@ -1361,6 +1413,13 @@ class CombatTask:
             self.logger.warning("角色识别失败")
             return False
 
+        # 队友首发：开局切回红位成功后，进战名单只留红位。否则招募来的队友会留在名单里，
+        # 局内加血上限的增益会被血量追踪当成「R 阵亡、游戏自动换人」（main 2026-12-12 11:49
+        # 实录 13512→14158）。只有节点开关打开且确实发起了切人才裁，mine 原有单人/三人
+        # 名单不受影响；切人没确认成功（_opening_switched is False）时按原流程走。
+        snapshot = keep_main_only(
+            self.context, snapshot, self._opening_switched, self.logger,
+        )
         self.team = snapshot
         self.roles = {}
         self._rotation_opener_done = False
@@ -1400,6 +1459,10 @@ class CombatTask:
                     self.current_role_name = display_name
 
         self.current_field_since = time.monotonic()
+        # 场上追踪器与本场名单对齐（后续血量上限对账/死亡换人用，main 的机制）。
+        self.field.reset()
+        self.field.role = self.get_current_role()
+        self.field.display_name = self.current_role_name
         return True
 
     def _confirm_entry_field_identity(self, color: str) -> str:
@@ -1468,6 +1531,8 @@ class CombatTask:
         for color in self.team.other_filled_colors():
             if color in self._r3_defeated_colors:
                 continue
+            if self._switch_dead(color):
+                continue
             if color not in qte_colors:
                 continue
             cd_until = self._role_swap_cd_until.get(color, 0.0)
@@ -1519,6 +1584,11 @@ class CombatTask:
 
         return allowed[self.loop_count % len(allowed)][0]
 
+    def _switch_dead(self, color: str) -> bool:
+        """本场不再尝试的色位：连续切不动（mine），或被 FieldTracker 标死（main 的血量上限对账）。"""
+        key = color.upper()
+        return key in self._switch_dead_colors or self.field.is_dead(key)
+
     def request_role_switch(
         self, requester: BaseRole, *, opening: bool = False, only_cls: str | None = None,
         target_color: str | None = None,
@@ -1528,6 +1598,8 @@ class CombatTask:
         ``opening``：开场的定向换人（逆冕先上）不等站场时长。``only_cls``：只切这个类名的成员。
         ``target_color``：调用方已经选好的目标色位，不再选第二次。
         """
+        # main 的遥测语义：只要角色层发起了 request 就记一次（不管后面能不能切）。
+        self.telemetry.switch_requests += 1
         from_name = resolve_cls_label(requester.cls_name)
         if self.is_switch_disabled():
             self.logger.info("切人跳过 [%s]: 切人已屏蔽", from_name)
@@ -1575,6 +1647,7 @@ class CombatTask:
             target_color,
         )
         if self.switch_to_color(target_color, attacker=requester, opening=opening):
+            self.telemetry.switch_successes += 1
             requester.reset_state()
             requester.on_switch_succeeded()
             return True
@@ -1583,7 +1656,14 @@ class CombatTask:
         return False
 
     def is_switch_disabled(self) -> bool:
-        return bool(self.SWITCH_DISABLED or self.is_inverse_crown_active())
+        """切人总开关：类常量硬开关 + 低代码节点「换人开关」的 enabled。"""
+        if self.SWITCH_DISABLED or self.is_inverse_crown_active():
+            return True
+        try:
+            node = self.context.get_node_data(self.SWITCH_GATE_NODE) or {}
+        except Exception:  # noqa: BLE001 - 没有这个节点（其他模式）就是开
+            return False
+        return not bool(node.get("enabled", True)) if isinstance(node, dict) else False
 
     def get_current_cls(self) -> str | None:
         if self.team is None:
@@ -1662,9 +1742,9 @@ class CombatTask:
             self.logger.info("R03 切人跳过: %s 本场已确认阵亡", target)
             return False
 
-        if target in self._switch_dead_colors:
+        if self._switch_dead(target):
             self.logger.debug(
-                "切人跳过: %s 本场连续 %d 次切不动，不再尝试",
+                "切人跳过: %s 本场已判定阵亡或连续 %d 次切不动，不再尝试",
                 target,
                 self._switch_fail_streak.get(target, 0),
             )
@@ -1781,6 +1861,8 @@ class CombatTask:
         target_role = self.roles.get(target)
         if target_role is not None:
             target_role.reset_state()
+            self.field.role = target_role
+        self.field.display_name = self.current_role_name
         self.logger.info(
             "切人成功 -> %s (%s)",
             target,
@@ -1825,6 +1907,9 @@ class CombatTask:
             role_bindings=tuple(self._role_bindings),
             role_bindings_truncated=self._role_bindings_truncated,
         )
+        # 本场遥测只落日志，不参与退战/出招决策（main 的 Phase 0 语义）。
+        self.telemetry.exit_reason = self.outcome.exit_reason
+        self.logger.info("战斗遥测: %s", self.telemetry.format_summary())
         emission_error: BaseException | None = None
         try:
             emit_combat_outcome(self._logger_component, self.outcome)
@@ -1854,6 +1939,7 @@ class CombatTask:
         self.team = None
         self.roles = {}
         self.current_role_name = ""
+        self.snapshot = None
         self._last_field_cls = ""
         self.field_identity = "unknown"
         self._ordinary_identity_unknown_since = None
@@ -1875,6 +1961,7 @@ class CombatTask:
         self._r3_living_identity = None
         self.current_field_since = 0.0
         self._hp_zero_since = None
+        self.field.reset()
         if log_end:
             reason = self.out_of_combat_reason or "unknown"
             self.logger.info("战斗结束: %s", reason)

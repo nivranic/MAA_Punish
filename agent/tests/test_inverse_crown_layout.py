@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import jsonc
 import numpy as np
 import pytest
 from maa.controller import CustomController
@@ -46,7 +47,8 @@ def calibrated(tmp_path, monkeypatch):
     resource = Resource()
     nodes = load_combat_pipeline_nodes()
     for filename in ("Read_Zone.json", "Cache_Roi_Zone.json"):
-        nodes.update(json.loads((ROOT / "resource/base/pipeline/Common/Read_Interface" / filename).read_text(encoding="utf-8")))
+        # 资源是 JSONC（7.0.0 起带 // 注释），必须用项目统一的 jsonc 读法。
+        nodes.update(jsonc.loads((ROOT / "resource/base/pipeline/Common/Read_Interface" / filename).read_text(encoding="utf-8")))
     assert resource.override_pipeline(nodes)
     context = FakeContext()
     context.tasker.resource = resource

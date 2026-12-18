@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from action.combat.core import field as field_mod
 from action.combat.core import opening_switch as O
 from action.combat.core.provider import BaseCombatCheck
+from action.combat.core import session as session_module
 from action.combat.core.session import CombatTask
 from action.combat.core.team import GENERIC_CLS_NAME, TeamSnapshot
 from test_support.fakes import FakeContext
@@ -75,6 +76,8 @@ def test_hp_max_buff_is_not_death_with_recruited_teammate_on_roster(monkeypatch)
     # 11:49：名单 R=超刻 / Y=通用作战，上限 13512 -> 14158（加成）被判成 R 阵亡，之后按通用战斗打
     scans = []
     monkeypatch.setattr(field_mod, "detect_current_role", lambda *a, **k: scans.append(k) or ("未知", GENERIC_CLS_NAME))
+    # mine 的进战认人由 session 直接调用；这里只关心血量采样期间不再扫人。
+    monkeypatch.setattr(session_module, "detect_current_role", lambda *a, **k: ("未知", GENERIC_CLS_NAME))
     combat = CombatTask(_ctx(True), _Check(_team()))
     combat.frame = b"img"
     combat._opening_switched = True
@@ -91,6 +94,7 @@ def test_hp_max_buff_is_not_death_with_recruited_teammate_on_roster(monkeypatch)
 def test_without_fix_the_same_roster_marks_red_dead(monkeypatch):
     # 对照：不开队友首发（名单保留队友）时，同样的上限变化会被当成 R 阵亡——这正是要避开的
     monkeypatch.setattr(field_mod, "detect_current_role", lambda *a, **k: ("未知", GENERIC_CLS_NAME))
+    monkeypatch.setattr(session_module, "detect_current_role", lambda *a, **k: ("未知", GENERIC_CLS_NAME))
     combat = CombatTask(_ctx(False), _Check(_team()))
     combat.frame = b"img"
     assert combat.load_team() is True

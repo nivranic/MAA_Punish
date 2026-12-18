@@ -18,9 +18,11 @@ from action.combat.roles.spectre import Spectre
 from test_support.fakes import FakeClock, FakeContext, make_hit, make_miss
 
 NAMES = {"R": "万事·明晰梦", "B": "露西亚·逆冕", "Y": "布偶熊·骇影"}
+# 没有专属脚本的通用角色名：映射到 GeneralFight，占位/实名占位用例用它当反例。
+GENERIC_NAMES = {"R": "亚里莎·回音", "B": "露西亚·逆冕", "Y": "布偶熊·骇影"}
 
 
-def _combat(monkeypatch, *, current="R", R="GeneralFight", B="InverseCrown", Y="Spectre",
+def _combat(monkeypatch, *, current="R", R="LucidDreamer", B="InverseCrown", Y="Spectre",
             profile=None, qte=("B", "Y"), names=None, on_field_since=0.0):
     context = FakeContext(recognition_map={"检查闪避": make_hit(), "自动闪避": make_miss()})
     combat = CombatTask(context, CombatCheck(), inverse_crown_profile=profile)
@@ -333,11 +335,11 @@ def test_other_teams_are_left_alone(monkeypatch):
 
 def test_opener_and_confirmed_names_are_read_per_battle(monkeypatch):
     context = FakeContext()
-    publish_team_roster(context, {"R": "GeneralFight", "B": "InverseCrown", "Y": "Spectre"}, role_names=NAMES)
+    publish_team_roster(context, {"R": "LucidDreamer", "B": "InverseCrown", "Y": "Spectre"}, role_names=NAMES)
 
     class FixedTeamCheck(CombatCheck):
         def detect_team(self, context, combat):
-            return TeamSnapshot(R="GeneralFight", B="InverseCrown", Y="Spectre", current="R", entry_verified=True)
+            return TeamSnapshot(R="LucidDreamer", B="InverseCrown", Y="Spectre", current="R", entry_verified=True)
 
     combat = CombatTask(context, FixedTeamCheck())
     combat._rotation_opener_done = True
@@ -359,14 +361,14 @@ class _PublishedTeamCheck(CombatCheck):
     """进战直接采用发布的三人名单（预设编队），名单没有声明实名首发。"""
 
     def detect_team(self, context, combat):
-        return TeamSnapshot(R="GeneralFight", B="InverseCrown", Y="Spectre", current="R")
+        return TeamSnapshot(R="LucidDreamer", B="InverseCrown", Y="Spectre", current="R")
 
 
 def _load_published_team(monkeypatch, *, names=NAMES, profile=None, **options):
     context = FakeContext(recognition_map={"检查闪避": make_hit(), "自动闪避": make_miss()})
-    publish_team_roster(context, {"R": "GeneralFight", "B": "InverseCrown", "Y": "Spectre"}, role_names=names)
+    publish_team_roster(context, {"R": "LucidDreamer", "B": "InverseCrown", "Y": "Spectre"}, role_names=names)
     combat = CombatTask(context, _PublishedTeamCheck(), inverse_crown_profile=profile, **options)
-    scan = Mock(return_value=("万事·明晰梦", "GeneralFight"))
+    scan = Mock(return_value=("万事·明晰梦", "LucidDreamer"))
     monkeypatch.setattr(combat, "_correct_role_from_field", scan)
     return combat, scan
 
@@ -382,7 +384,7 @@ def test_a_named_starter_is_not_recognized_again_at_entry(monkeypatch):
 
         assert combat.load_team() is True
 
-        assert scan.call_count == 0 and combat.current_role_name == "通用作战"
+        assert scan.call_count == 0 and combat.current_role_name == "明晰梦"
         assert combat.slot_identity_confirmed("R") and not combat._rotation_opener_done
 
 
@@ -493,7 +495,8 @@ def test_a_placeholder_member_is_still_recognized_after_the_switch(monkeypatch):
 
 
 def test_arrival_frame_still_showing_the_dedicated_member_does_not_rewrite_the_roster(monkeypatch):
-    combat = _combat(monkeypatch, current="B", names=NAMES)
+    # 已发布实名的通用占位：7.0.0 后冰队第三人有了 LucidDreamer，占位场景改用通用角色名。
+    combat = _combat(monkeypatch, current="B", R="GeneralFight", names=GENERIC_NAMES)
     monkeypatch.setattr(session_module, "detect_current_role", lambda *_a, **_k: ("逆冕", "InverseCrown"))
     monkeypatch.setattr(combat, "_blind_attack_tick", Mock())
 
@@ -505,7 +508,7 @@ def test_arrival_frame_still_showing_the_dedicated_member_does_not_rewrite_the_r
 
 
 def test_placeholder_slot_is_still_completed_from_the_field(monkeypatch):
-    combat = _combat(monkeypatch, current="B")
+    combat = _combat(monkeypatch, current="B", R="GeneralFight")
     monkeypatch.setattr(session_module, "detect_current_role", lambda *_a, **_k: ("逆冕", "InverseCrown"))
     monkeypatch.setattr(combat, "_blind_attack_tick", Mock())
 
@@ -516,7 +519,7 @@ def test_placeholder_slot_is_still_completed_from_the_field(monkeypatch):
 
 def test_field_check_moves_to_the_detected_member_instead_of_rewriting_a_confirmed_slot(monkeypatch):
     """万事阵亡后游戏自动换上逆冕：名单不改成「R 位是逆冕」，当前色位改到 B。"""
-    combat = _combat(monkeypatch, names=NAMES)  # 万事在 R 位
+    combat = _combat(monkeypatch, R="GeneralFight", names=GENERIC_NAMES)  # 通用占位在 R 位
     inverse_crown = combat.roles["B"]
     monkeypatch.setattr(session_module, "is_dodge_button_visible", lambda *_: True)
     monkeypatch.setattr(session_module, "detect_current_role", lambda *_a, **_k: ("逆冕", "InverseCrown"))
@@ -531,7 +534,7 @@ def test_field_check_moves_to_the_detected_member_instead_of_rewriting_a_confirm
 
 
 def test_field_check_still_rewrites_a_placeholder_slot(monkeypatch):
-    combat = _combat(monkeypatch)  # R 位是没发布实名的 GeneralFight
+    combat = _combat(monkeypatch, R="GeneralFight")  # R 位是没发布实名的 GeneralFight
     monkeypatch.setattr(session_module, "is_dodge_button_visible", lambda *_: True)
     monkeypatch.setattr(session_module, "detect_current_role", lambda *_a, **_k: ("逆冕", "InverseCrown"))
     monkeypatch.setattr(session_module, "is_cls_on_field", lambda *_: False)
@@ -544,7 +547,7 @@ def test_field_check_still_rewrites_a_placeholder_slot(monkeypatch):
 
 
 def test_field_check_never_rewrites_a_confirmed_roster_for_an_unlisted_class(monkeypatch):
-    combat = _combat(monkeypatch, names=NAMES)
+    combat = _combat(monkeypatch, R="GeneralFight", names=GENERIC_NAMES)
     monkeypatch.setattr(session_module, "is_dodge_button_visible", lambda *_: True)
     monkeypatch.setattr(session_module, "detect_current_role", lambda *_a, **_k: ("深红囚影", "CrimsonWeave"))
     monkeypatch.setattr(session_module, "is_cls_on_field", lambda *_: False)
@@ -577,7 +580,7 @@ def _spectre(monkeypatch, clock, *, on_field_for, team=("Spectre", "", "")):
     return role
 
 
-TEAM = ("Spectre", "InverseCrown", "GeneralFight")
+TEAM = ("Spectre", "InverseCrown", "LucidDreamer")
 
 
 def test_spectre_leaves_phase_one_after_the_stay_limit(monkeypatch):
