@@ -68,23 +68,45 @@
             "type": "And",
             "param": {
                 "all_of": [
-                    "主界面_战斗节点",
-                    "布局设置入口"
+                    "主界面_战斗节点"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1192,
+                    470
+                ]
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "打开设置页"
+        ]
+    },
+    // 7.0.0 主界面右下角改成圆环，点开是系统菜单（编队/公告/设置/邮件/待机/拍照/好友/指导…），
+    // 设置页左栏是 声音/画质/键位/其他，键位页的「前往设置」才是布局编辑器。20261218 真机帧。
+    "打开设置页": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    830,
+                    345,
+                    150,
+                    85
                 ],
-                "box_index": 1
+                "expected": "设置"
             }
         },
         "action": {
             "type": "Click"
         },
+        "post_delay": 1500,
         "next": [
-            "[JumpBack]关闭布局引导",
-            "收起布局菜单",
-            "[JumpBack]确定",
-            "[JumpBack]前往布局设置",
-            "[JumpBack]打开界面布局",
-            "[JumpBack]打开键位",
-            "[JumpBack]打开设置"
+            "打开键位"
         ]
     },
     "打开界面布局": {
@@ -139,9 +161,10 @@
         "action": {
             "type": "Click"
         },
-        "post_wait_freezes": {
-            "time": 100
-        }
+        "post_delay": 1200,
+        "next": [
+            "前往布局设置"
+        ]
     },
     "前往布局设置": {
         "recognition": {
@@ -158,7 +181,13 @@
         },
         "action": {
             "type": "Click"
-        }
+        },
+        "post_delay": 2500,
+        "next": [
+            "关闭布局引导",
+            "收起布局菜单",
+            "识别区域"
+        ]
     },
     "关闭布局引导": {
         "recognition": {

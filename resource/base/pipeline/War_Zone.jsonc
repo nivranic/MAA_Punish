@@ -25,7 +25,8 @@
             "[JumpBack]打开战斗",
             "[JumpBack]打开挑战_纷争战区",
             "[JumpBack]退出战斗",
-            "[JumpBack]意外点击_限定活动"
+            "[JumpBack]意外点击_限定活动",
+            "[JumpBack]意外点击_活动详情页"
         ]
     },
     "日常完成_纷争战区": {

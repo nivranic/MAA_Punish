@@ -546,7 +546,12 @@ def wire_normal_mode(f, monkeypatch):
     (["还可购买0"], 0),
     (["还可购买", "2"], 2),
     (["20000", "还可购买1"], 1),
+    # 7.0.0 兑换弹窗把标签写成「还可兑换」，同一行在同一 OCR token 里。
+    (["还可兑换1"], 1),
+    (["还可兑换", "0"], 0),
+    (["还可兑换", "3"], 3),
     (["还可购买"], None),
+    (["还可兑换"], None),
     (["已售罄"], None),
     (["20000", "购买"], None),
     ([], None),
@@ -588,4 +593,3 @@ def test_audit_intent_node_never_reaches_the_ordinary_limit_skip(f, monkeypatch)
                         lambda argv: pytest.fail("an audit-intent node must not reach the ordinary skip"))
     result = module.AuditPurchase().run(f.context, f.argv)
     assert result.success is False and not f.inputs and f.context.tasker.stops == 1
-

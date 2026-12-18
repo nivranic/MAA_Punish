@@ -9,12 +9,14 @@ from action.basics.daily_progress import LedgerError, require_current_purchase_d
 from audit_commit import CommitDenied, PurchaseCommit, canonical
 from logger_component import LoggerComponent
 
-LIMIT_LABEL = "还可购买"
-LIMIT_COUNT = re.compile(r"还可购买([0-9]{1,3})\Z")
+# 7.0.0 的兑换弹窗把「还可购买」改成「还可兑换」（真机帧上读到 '还可兑换1'，
+# box [808,545,93,24]）。两种措辞都按同一个数量语义解析，其它写法仍然返回 None。
+LIMIT_LABELS = frozenset({"还可购买", "还可兑换"})
+LIMIT_COUNT = re.compile(r"还可(?:购买|兑换)([0-9]{1,3})\Z")
 
 
 def purchase_limit(argv):
-    """Return the page's own ``还可购买 N`` count, or None when it is not readable.
+    """Return the page's own ``还可购买 N`` (7.0.0: ``还可兑换 N``) count.
 
     The purchase page prints that count beside the submit button, so the OCR
     entry that already matched the button reads it too; this asks for no extra
@@ -35,7 +37,7 @@ def purchase_limit(argv):
                 return int(match[1])
             # One line may arrive as a label box plus a separate number box.
             following = tokens[index + 1] if index + 1 < len(tokens) else None
-            if (text == LIMIT_LABEL and type(following) is str
+            if (text in LIMIT_LABELS and type(following) is str
                     and re.fullmatch(r"[0-9]{1,3}", following.strip()) is not None):
                 return int(following.strip())
     return None
