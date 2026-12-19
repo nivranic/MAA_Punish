@@ -455,7 +455,10 @@ def test_r02_character_details_hands_back_to_real_mode_owner(tmp_path, case):
         patch = config["task"][0]["pipeline_override"]
     detection = {"type": "Custom", "param": {"custom_recognition": "TestR02StartOwnerPage"}}
     candidates = {node.removeprefix("[JumpBack]") for node in graph[owner]["next"]} - {START}
-    for name in candidates | {TEXT, COLOR, TOAST, HUD, POPUP, "未选择队长", join, stats}:
+    # 只给叶子识别节点换探针。作战开始_厄愿潮声 这类中间节点自己有 next，它的识别是
+    # And(作战开始识别, 作战开始背景颜色识别)，换掉就永远不命中，owner 会在自己身上打转。
+    leaves = {name for name in candidates if not (graph.get(name) or {}).get("next")}
+    for name in leaves | {TEXT, COLOR, TOAST, HUD, POPUP, "未选择队长", join, stats}:
         patch.setdefault(name, {}).update(recognition=detection, pre_delay=0, post_delay=0)
     for name in (owner, START, CLICK, HANDOFF, "作战启动_进入过渡", "作战启动_终止", GRACEFUL, STOP):
         patch.setdefault(name, {}).update(pre_delay=0, post_delay=0, rate_limit=20, timeout=650)
