@@ -122,7 +122,10 @@ def _run_home(tmp_path, language, entry, continue_visible, end_visible, fresh):
         if name not in keep:
             patch[name] = {"enabled": False}
     timing = dict(pre_delay=0, post_delay=0, rate_limit=1, timeout=120, on_error=[])
-    patch[entry] = {**timing, "recognition": "DirectHit"}
+    # 入口节点的 Override 动作会往战斗节点塞 R03CombatRunner；本用例只走
+    # 继续/启程两个按钮，没注册该自定义动作，动作会以 Action is null 直接失败，
+    # 所以入口动作换成 DoNothing，只保留识别。
+    patch[entry] = {**timing, "recognition": "DirectHit", "action": "DoNothing"}
     for name in (BUTTON, END, MARKER, START, "SavedRunEnd"):
         patch.setdefault(name, {}).update(
             **timing, recognition={"type": "Custom", "param": {"custom_recognition": "SavedRunPage"}},

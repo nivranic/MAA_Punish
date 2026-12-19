@@ -9,6 +9,7 @@ from maa.custom_recognition import CustomRecognition
 from maa.tasker import Tasker
 
 from action.basics.PPOverride import PPOverride
+from action.basics.Override import Override
 from test_r01_zero_refresh_native import Controller, load_resource
 from test_support.native_lifecycle import stop_and_wait_idle
 
@@ -39,6 +40,9 @@ def test_mode_initializes_before_start_even_when_a_member_is_already_selected(tm
             return True
 
     resource = load_resource(tmp_path, language)
+    # 矩阵循生 的动作是新的 Override（本用例的 Start 断言「进入物归新主」被补丁禁用，
+    # 只有真的执行 Override 才会生效）；旧名 PPOverride 一并注册。
+    assert resource.register_custom_action("Override", Override())
     assert resource.register_custom_action("PPOverride", PPOverride())
     assert resource.register_custom_action("ObserveStart", Start())
     assert resource.register_custom_recognition("InitialPage", Page())

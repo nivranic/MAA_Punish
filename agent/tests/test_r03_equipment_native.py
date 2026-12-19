@@ -85,7 +85,9 @@ def test_only_confirm_the_intended_slot_or_the_original_non_equipment_dialog(tmp
     patch = R03Recruitment.red_equipment_patch()
     if case == "new_round":
         nodes = jsonc.loads((ROOT / "resource/base/pipeline/Roguelike_3/Roguelike_3.jsonc").read_text("utf-8"))
-        patch = {ENTRY: nodes["矩阵循生"]["action"]["param"]["custom_action_param"][ENTRY]}
+        # Override 动作的参数是 {"patch": {...}}（不是平铺的节点补丁），取法要跟着改。
+        param = nodes["矩阵循生"]["action"]["param"]["custom_action_param"]
+        patch = {ENTRY: param["patch"][ENTRY]}
     for name in (TITLE, NUMBER, LEFT, RIGHT, remaining_left, remaining_right, top_one, bottom_three, middle_three, "矩阵循生_装备1号中部", "确定_文字"):
         patch[name] = {"recognition": {"type": "Custom", "param": {"custom_recognition": "R03EquipmentPage"}}}
     for name in (ENTRY, SELECT, CONFIRM, OTHER, "矩阵循生_原始确认", "矩阵循生_余位装备确认", "矩阵循生_装备选择余位"):

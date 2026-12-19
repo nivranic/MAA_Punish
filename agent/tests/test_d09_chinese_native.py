@@ -17,7 +17,6 @@ ROLE_LABELS = (
     ("异火", "異火"), ("风暴", "風暴"), ("蚀暗", "蝕暗"), ("红莲", "紅蓮"),
 )
 PROBE = "D09_中文只读探针"
-ROLE = "A级角色"
 LOCKED = "未解锁自动作战"
 MANUAL = "未解锁自动作战_战斗准备"
 
@@ -33,7 +32,9 @@ def test_selected_role_matches_its_cn_label_and_rejects_other_roles(tmp_path, la
     resource = native_resource(tmp_path, language)
     wanted = traditional if language == "zh_TW" else case_id
     wrong = "耀炎"
-    outcomes = inspect_labels(resource, language, ROLE, (280, 477), [wanted, wrong], literal_option)
+    # 角色节点是每个角色一个（A级角色_<角色>），没有共用的「A级角色」节点。
+    outcomes = inspect_labels(resource, language, f"A级角色_{case_id}", (280, 477),
+                              [wanted, wrong], literal_option)
     assert outcomes == [True, False], (language, wanted, wrong, outcomes)
 
 

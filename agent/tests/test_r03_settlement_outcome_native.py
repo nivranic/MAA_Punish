@@ -9,6 +9,7 @@ from maa.custom_recognition import CustomRecognition
 from maa.tasker import Tasker
 
 from action.basics.PPOverride import PPOverride
+from action.basics.Override import Override
 from action.basics.r03_unconfirmed_settlement import R03UnconfirmedSettlement
 from test_r01_zero_refresh_native import ROOT, Controller, load_resource
 from test_support.native_lifecycle import stop_and_wait_idle
@@ -44,6 +45,9 @@ ZONES = {
 
 def native_replay(tmp_path, language, pages, owner=ROOT_ENTRY, *, start_leads_to_next_game=False):
     resource = load_resource(tmp_path, language)
+    # 入口节点 矩阵循生 的动作是新的 Override（action.basics.Override），
+    # agent_file 里同时注册了旧名 PPOverride；这里两个都注册，保持生产行为。
+    assert resource.register_custom_action("Override", Override())
     assert resource.register_custom_action("PPOverride", PPOverride())
     assert resource.register_custom_action("R03UnconfirmedSettlement", R03UnconfirmedSettlement())
 
