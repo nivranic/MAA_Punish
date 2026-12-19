@@ -1,5 +1,7 @@
 """固定 bc55dac MaaFwApp 的精确文本锚点；升级上游时需重新审查与运行真实 Kotlin 测试。"""
 
+from maafwapp_debugkeepawake_patches import PATCHES as DEBUG_KEEP_AWAKE_PATCHES
+
 KOTLIN = "app/src/main/java/com/aliothmoon/maafw/"
 
 # (相对路径, 原文, 替换文)。通用构建保持原语义，独立包由 DI 的 policy 限定渠道。
@@ -671,3 +673,4 @@ _PATCH_GH_PROXY = (
     ),
 )
 PATCHES = PATCHES + _PATCH_GH_PROXY
+PATCHES += DEBUG_KEEP_AWAKE_PATCHES
