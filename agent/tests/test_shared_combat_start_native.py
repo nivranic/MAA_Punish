@@ -1,7 +1,7 @@
 """Native Start routing, fresh targets, and the one-click failure boundary."""
 
 import json
-from threading import Event
+from threading import Event, Timer
 from time import monotonic
 
 import jsonc
@@ -405,8 +405,14 @@ def test_r02_character_details_hands_back_to_real_mode_owner(tmp_path, case):
     stats = "厄愿潮声_角色详情_战斗参数"
     pipe = ROOT / "resource/base/pipeline"
     owner = "肉鸽战斗_寒境曙光" if case == "non_r02" else r02_owner
-    graph = jsonc.loads((pipe / ("Roguelike_4/Roguelike_4.jsonc" if case == "non_r02"
-                               else "Roguelike_2/Roguelike_2.jsonc")).read_text(encoding="utf-8"))
+    if case == "non_r02":
+        graph = jsonc.loads((pipe / "Roguelike_4/Roguelike_4.jsonc").read_text(encoding="utf-8"))
+    else:
+        # 厄愿潮声的节点已经拆到 Roguelike_2/ 下多个文件（战斗事件_厄愿潮声 在
+        # Roguelike_2_Battle.jsonc），只读 Roguelike_2.jsonc 会 KeyError。
+        graph = {}
+        for part in sorted((pipe / "Roguelike_2").glob("*.json*")):
+            graph.update(jsonc.loads(part.read_text(encoding="utf-8")))
     prep, detail, loaded = range(3)
     frames = [np.full((720, 1280, 3), step, np.uint8) for step in (prep, detail, loaded)]
     state = prep
@@ -455,13 +461,27 @@ def test_r02_character_details_hands_back_to_real_mode_owner(tmp_path, case):
         patch.setdefault(name, {}).update(pre_delay=0, post_delay=0, rate_limit=20, timeout=650)
     patch[owner].update(recognition="DirectHit", action="DoNothing", on_error=[])
     patch[LOADING].update(action="StopTask")
+    expired = []
+
+    def stop():
+        expired.append(True)
+        tasker.post_stop()
+
+    # 合成帧走不到 LOADING 时管线会在 next 列表里一直轮询，没有外部中断就不会返回
+    # （2026-12-20 实测单跑 20 分钟仍不结束）。看门狗把无限空转变为可定位的失败。
+    watchdog = Timer(25, stop)
+    watchdog.daemon = True
+    watchdog.start()
     try:
         job = tasker.post_task(owner, patch).wait()
         native_success = job.succeeded
         names = [tasker.get_node_detail(i).name for i in job.get().node_id_list]
     finally:
+        watchdog.cancel()
+        watchdog.join()
         stop_and_wait_idle(tasker)
 
+    assert not expired, f"{case} 用例 25 秒内没走到 LOADING，停在节点: {names}"
     assert native_success
     if case == "details":
         assert [tap[0] for tap in inputs] == [prep, detail, prep]
