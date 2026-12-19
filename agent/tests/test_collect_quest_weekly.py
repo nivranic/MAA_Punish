@@ -232,6 +232,21 @@ def test_daily_activity_claim_nodes_rescan_instead_of_finishing_early():
     # 100 档之后就是全领完，路径不变。
     assert NODES["领取活跃100"]["next"] == ["[JumpBack]关闭奖励", "每日活跃宝箱全部已领"]
 
+def test_daily_claim_tail_ends_on_main_screen_when_panel_already_closed():
+    # 2026-12-19 真机（15:19:59 → 15:20:20）：每日活跃不足返回 点的是面板左上角返回键，
+    # 点完已经在主界面；尾节点仍要求 返回主菜单，OCR 在 ROI 里读到玩家名「是人间白发」，
+    # 空转 20 秒判定失败，最后走 任务失败优雅退出。补一个主界面兜底：
+    # 面板真的开着时仍然先走 返回主菜单，行为不变。
+    tail = NODES["日常完成_领取任务"]["next"]
+    assert tail == ["返回主菜单", "主界面_战斗节点"]
+    # 兜底必须是只认主界面、不再依赖面板内的返回键。
+    shared = jsonc.loads(
+        (ROOT / "resource/base/pipeline/Common/Shared_Recognition.jsonc").read_text(encoding="utf-8")
+    )
+    assert shared["主界面_战斗节点"]["recognition"]["type"] == "And"
+    assert "next" not in shared["主界面_战斗节点"]
+
+
 def test_open_task_roi_covers_full_task_tile_label():
     # 2026-12-19 真机：7.0.0 主界面「任务」牌整体左移到 x≈851 起，旧 roi
     # [880,245,100,50] 把「任」裁掉，OCR 只返回「务」（实拍 box [880,258,29,30]），
