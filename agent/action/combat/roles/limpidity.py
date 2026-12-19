@@ -53,6 +53,7 @@ from action.combat.actions.limpidity_vision import (
     ult2_energy_ready,
     white_ball_count,
 )
+from action.combat.actions.signal_ball_vision import bgr_to_hsv
 from action.combat.core.role import BaseRole
 
 _CORE_BAR_NODE = "检查核心条_霁梦"
@@ -202,7 +203,7 @@ class Limpidity(BaseRole):
             image = self.action.vision_frame(fresh=True)
         except Exception:  # noqa: BLE001 - 截屏失败按 0 处理
             return 0
-        return white_ball_count(image, self.action.hsv_frame(image))
+        return white_ball_count(image, bgr_to_hsv(image))
 
     # ---------- P1 ----------
 
@@ -228,7 +229,7 @@ class Limpidity(BaseRole):
         #   正数 = 直接三消槽位（飞刃 +2）；负数 = 移球/双消/单消方案
         #   （不产飞刃，但有能量收益，且消掉旧球能让存储球补进可见槽）
         #   都没有 → 连续普攻回球
-        plan = self.action.plan_signal_ball_elimination()
+        plan = self.action.plan_elimination(snapshot)
         if plan.target > 0:
             # 真三消：飞刃 +2（霁梦只有三消才给飞刃）
             self.action.ball_elimination_target(plan)
@@ -315,7 +316,7 @@ class Limpidity(BaseRole):
 
     def _phase_p2_white(self) -> None:
         """攒白球：有白球直接点镜刃球；没有才消 2 组蓝三消（每组 +2 白球）。"""
-        _, form = self._sense()
+        snapshot, form = self._sense()
         if form == FORM_P1:
             # 二段大已放（球转回红黄）→ 回常态
             self.action.logger.info("霁梦: 已回到常态形态")
@@ -332,7 +333,7 @@ class Limpidity(BaseRole):
             return
         # P2 槽 1（索引 0）被镜刃球图标覆盖，HSV 会误判为蓝球 → 必须忽略，
         # 否则目标永远是槽 1（镜刃球），消蓝球永远不生效
-        plan = self.action.plan_signal_ball_elimination("blue", ignore_slots={0})
+        plan = self.action.plan_elimination(snapshot, "blue", ignore_slots=(0,))
         if plan.target > 0:
             # 蓝三消 → 白球 +2
             self.action.ball_elimination_target(plan)
@@ -441,7 +442,7 @@ class Limpidity(BaseRole):
             return
         # P2 槽 1（索引 0）被镜刃球图标覆盖，HSV 会误判为蓝球 → 必须忽略，
         # 否则目标永远是槽 1（镜刃球），消蓝球永远不生效
-        plan = self.action.plan_signal_ball_elimination("blue", ignore_slots={0})
+        plan = self.action.plan_elimination(snapshot, "blue", ignore_slots=(0,))
         if plan.target > 0:
             self.action.ball_elimination_target(plan)
             self._energy_est += _ENERGY_TRIPLE

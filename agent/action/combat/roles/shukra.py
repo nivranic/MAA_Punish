@@ -122,7 +122,7 @@ class Shukra(BaseRole):
             self._finish_clear_core()
             return
 
-        plan = self.action.plan_signal_ball_elimination("any")
+        plan = self.action.plan_elimination(self.action.build_snapshot(), "any")
         if plan.target > 0:
             self.action.ball_elimination_target(plan)
             self.action.logger.info("启明: 三消")

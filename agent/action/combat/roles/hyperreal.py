@@ -164,7 +164,8 @@ class Hyperreal(BaseRole):
         # 超刻核心被动=任意三消后消红球 → profile 配置 ball_target=red /
         # target_first 在此生效（第二轮评审「死配置」项）
         profile = self.profile
-        plan = self.action.plan_signal_ball_elimination(
+        plan = self.action.plan_elimination(
+            self.action.build_snapshot(),
             profile.ball_target,
             style=profile.ball_strategy,
         )

@@ -33,7 +33,7 @@ from maa.define import (
 )
 import time
 import re
-from typing import Any
+from typing import Any, Iterable
 
 from action.combat.config.LoadSetting import ROLE_ACTIONS
 from action.combat.capture import capture_frame
@@ -477,13 +477,43 @@ class CombatActions:
         )
         return self.context.run_action("松开闪避")
 
+    def plan_elimination(
+        self,
+        snapshot: BattleSnapshot,
+        target_ball: str = "any",
+        *,
+        style: str = "balanced",
+        ignore_slots: Iterable[int] = (),
+    ) -> EliminationPlan:
+        """从感知快照生成消球计划；``ignore_slots`` 里的槽位按空槽参与决策。
+
+        形态图标会盖住某个信号球槽位（例如霁梦潜梦态的镜刃球图标压在槽 1 上），
+        HSV 会把图标误判成目标色，于是目标永远指向图标所在槽位、真球消不掉。
+        归一化改造把决策搬到 ``BattleSnapshot.to_plan()`` 后没有忽略位参数，
+        角色侧只能自己先置空再算，故在此提供统一入口。
+
+        :param snapshot: 本 tick 的感知快照
+        :param target_ball: ``any`` 或 ``red`` / ``blue`` / ``yellow``
+        :param style: 消球策略样式（``balanced`` / ``target_first`` / ``hypercompute``）
+        :param ignore_slots: 0-based 槽号，按空槽处理
+        """
+        sequence = list(snapshot.ball_sequence)
+        for slot in ignore_slots:
+            if 0 <= slot < len(sequence):
+                sequence[slot] = None
+        if not ignore_slots:
+            return snapshot.to_plan(target_ball, style=style)
+        return EliminationPlan(
+            find_elimination_target(sequence, target_ball, style=style)
+        )
+
     def ball_elimination_target(
         self, target: int | EliminationPlan = 2, *, auto_dodge: bool = True,
     ):
         """
         指定消球位置
         消除指定位置的信号球。
-        传 ``plan_signal_ball_elimination()`` 的返回值（``EliminationPlan``）或槽号均可。
+        传 ``plan_elimination()`` 的返回值（``EliminationPlan``）或槽号均可。
         :param target: 消球位置（1~8），默认2
         :param auto_dodge: 是否先跑一次自动闪避（长按连招里会关掉，main 的角色脚本依赖）
         """
