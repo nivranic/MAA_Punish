@@ -231,3 +231,16 @@ def test_daily_activity_claim_nodes_rescan_instead_of_finishing_early():
     assert NODES["领取活跃0-19"]["next"] == ["[JumpBack]关闭奖励", "每日活跃不足返回"]
     # 100 档之后就是全领完，路径不变。
     assert NODES["领取活跃100"]["next"] == ["[JumpBack]关闭奖励", "每日活跃宝箱全部已领"]
+
+def test_open_task_roi_covers_full_task_tile_label():
+    # 2026-12-19 真机：7.0.0 主界面「任务」牌整体左移到 x≈851 起，旧 roi
+    # [880,245,100,50] 把「任」裁掉，OCR 只返回「务」（实拍 box [880,258,29,30]），
+    # expected「任务」永不命中，任务面板打不开，领取任务 8 秒空转失败。
+    # 约束：左边界要容得下整块文字（≤851），右边界不能越过 x≈962 的「战」字，
+    # 否则会把 战斗 牌读进来点错入口。
+    roi = NODES["打开任务"]["recognition"]["param"]["roi"]
+    left, top, width, height = roi
+    assert left <= 851
+    assert left + width <= 960
+    assert top <= 265 and top + height >= 284
+    assert NODES["打开任务"]["recognition"]["param"]["expected"] == "任务"
