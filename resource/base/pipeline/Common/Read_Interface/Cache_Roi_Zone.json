@@ -8,61 +8,6 @@
             "Node.Recognition.Succeeded": "$focus.缓存ROI偏移配置"
         }
     },
-    "设置齿轮": {
-        "recognition": {
-            "type": "TemplateMatch",
-            "param": {
-                "roi": [
-                    1000,
-                    580,
-                    280,
-                    140
-                ],
-                "template": [
-                    "界面/设置.png"
-                ],
-                "threshold": 0.55
-            }
-        }
-    },
-    "布局设置入口": {
-        "recognition": {
-            "type": "Or",
-            "param": {
-                "any_of": ["设置齿轮", "布局设置快捷入口"]
-            }
-        }
-    },
-    "布局设置快捷入口": {
-        "recognition": {
-            "type": "And",
-            "param": {
-                "all_of": ["界面快捷栏时间", "界面快捷栏按钮"],
-                "box_index": 1
-            }
-        }
-    },
-    "界面快捷栏时间": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "roi": [880, 602, 86, 44],
-                "expected": "^(?:[01]?[0-9]|2[0-3])[:：][0-5][0-9]$"
-            }
-        }
-    },
-    "界面快捷栏按钮": {
-        "recognition": {
-            "type": "ColorMatch",
-            "param": {
-                "roi": [1120, 635, 34, 34],
-                "lower": [232, 232, 232],
-                "upper": [255, 255, 255],
-                "connected": true,
-                "count": 300
-            }
-        }
-    },
     "打开界面设置": {
         "recognition": {
             "type": "And",

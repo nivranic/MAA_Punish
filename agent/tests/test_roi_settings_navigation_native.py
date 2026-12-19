@@ -21,30 +21,19 @@ def paint_settings_gear(image, x, y):
     image[y:y + height, x:x + width] = template
 
 
+# 7.0.0 主界面右下角是圆环，点开进系统菜单；设置入口改成「主界面_战斗节点 命中
+# 就点圆环固定坐标 [1192,470]」。旧的「按识别到的齿轮/快捷栏按钮点」三套等价入口
+# 已随 7.0.0 一起删掉（设置齿轮、布局设置入口、界面快捷栏时间/按钮等死节点），
+# 这里只保留「在主界面才点、点哪、不在主界面不点」这条新契约。
 @pytest.mark.parametrize(
-    "home, gear, clock, ring, target",
-    [
-        (True, True, True, True, (1020, 590, 1074, 646)),
-        (True, False, True, True, (1120, 635, 1154, 669)),
-        (True, False, False, True, None),
-        (True, False, True, False, None),
-        (False, True, True, True, None),
-    ],
-    ids=["old-gear-first", "shortcut", "no-clock", "no-button", "outside-home"],
+    "home, target",
+    [(True, (1192, 470)), (False, None)],
+    ids=["home", "outside-home"],
 )
-def test_settings_entry_uses_recognized_button(tmp_path, home, gear, clock, ring, target):
-    image = np.zeros((720, 1280, 3), dtype=np.uint8)
-    if gear:
-        paint_settings_gear(image, 1020, 590)
-    if ring:
-        cv2.circle(image, (1136, 652), 13, (255, 255, 255), 6)
-
+def test_settings_entry_clicks_the_ring_only_on_home(tmp_path, home, target):
     clicks = []
 
     class Controller(MemoryController):
-        def screencap(self):
-            return image.copy()
-
         def click(self, x, y):
             clicks.append((x, y))
             return True
@@ -53,8 +42,6 @@ def test_settings_entry_uses_recognized_button(tmp_path, home, gear, clock, ring
         def analyze(self, context, argv):
             if argv.node_name == "主界面_战斗节点" and home:
                 return (990, 258, 126, 96)
-            if argv.node_name == "界面快捷栏时间" and clock:
-                return (888, 612, 57, 24)
             return None
 
     resource = native_resource(tmp_path)
@@ -63,15 +50,12 @@ def test_settings_entry_uses_recognized_button(tmp_path, home, gear, clock, ring
     assert controller.post_connection().wait().succeeded
     tasker = Tasker()
     assert tasker.bind(resource, controller)
-    overrides = {name: predicate("LayoutLabels") for name in ("主界面_战斗节点", "界面快捷栏时间")}
+    overrides = {"主界面_战斗节点": predicate("LayoutLabels")}
     overrides["打开界面设置"] = {**FAST, "next": []}
     try:
         job = tasker.post_task("打开界面设置", overrides).wait()
         assert job.succeeded is (target is not None)
-        assert len(clicks) == int(target is not None)
-        if target is not None:
-            x, y = clicks[0]
-            assert target[0] <= x < target[2] and target[1] <= y < target[3]
+        assert clicks == ([target] if target is not None else [])
     finally:
         stop_and_wait_idle(tasker)
 

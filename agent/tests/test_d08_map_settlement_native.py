@@ -111,6 +111,9 @@ def test_d08_map_settles_only_with_current_native_hud(tmp_path, monkeypatch, sce
         patch[name] = {**patch.get(name, {}), "pre_delay": 0, "post_delay": 0,
                        "post_wait_freezes": 0, "rate_limit": 10, "timeout": 850}
     patch[GATE] = {"timeout": 850}
+    # UID 模块是任务 entry.next 的首项；真机上一次运行里它跑完会把自己
+    # 在 resource 级关掉，这里直接按「本次已读过」置灰，不参与本用例。
+    patch["检查UID"] = {"enabled": False}
     try:
         job = tasker.post_task(task["entry"], patch).wait()
         nodes = [tasker.get_node_detail(i) for i in job.get().node_id_list]

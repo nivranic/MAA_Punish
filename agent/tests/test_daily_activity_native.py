@@ -250,19 +250,22 @@ def test_compact_menu_expansion_requires_same_frame_home_and_arrow(tmp_path, hom
         stop_and_wait_idle(tasker)
 
 
-@pytest.mark.parametrize("value,claimed,collects,completes,claim_works", [
-    (0, (), 0, False, True),
-    (50, (), 1, False, True),
-    (50, (0, 1), 0, False, True),
-    (50, (0, 1, 2, 3, 4), 0, False, True),
-    (99, (), 1, False, True),
-    (100, (), 1, True, True),
-    (130, (0, 1), 1, True, True),
-    (200, (0, 1, 2, 3, 4), 0, True, True),
-    (100, (0, 1, 2, 3), 1, False, False),
+# 完成有两条路：五档宝箱全领（每日活跃宝箱全部已领）与「当前档领完就没了」
+# （每日活跃不足返回）。7.0.0 起后者也按正常领完收尾，不再报任务失败——真机
+# 2026-12-19 复跑就是这个走向（任务面板左上角常驻「主界面」返回键）。
+@pytest.mark.parametrize("value,claimed,collects,outcome,claim_works", [
+    (0, (), 0, "shortfall", True),
+    (50, (), 1, "shortfall", True),
+    (50, (0, 1), 0, "shortfall", True),
+    (50, (0, 1, 2, 3, 4), 0, "shortfall", True),
+    (99, (), 1, "shortfall", True),
+    (100, (), 1, "all-claimed", True),
+    (130, (0, 1), 1, "all-claimed", True),
+    (200, (0, 1, 2, 3, 4), 0, "all-claimed", True),
+    (100, (0, 1, 2, 3), 1, "incomplete", False),
 ])
 def test_reward_completion_requires_score_and_all_five_claimed(
-        tmp_path, monkeypatch, value, claimed, collects, completes, claim_works):
+        tmp_path, monkeypatch, value, claimed, collects, outcome, claim_works):
     state = {"page": "daily", "claimed": set(claimed), "collections": 0, "home": []}
 
     class Controller(MemoryController):
@@ -294,6 +297,10 @@ def test_reward_completion_requires_score_and_all_five_claimed(
             name = argv.node_name
             if name == "关闭奖励":
                 return (400, 20, 30, 30) if state["page"] == "reward" else None
+            if name == "主界面_战斗节点":
+                # 短差路径点完面板返回键就已经在主界面：这一层必须能认出来，
+                # 否则 日常完成_领取任务 的 next 走空、整条任务落进失败兜底。
+                return (990, 258, 126, 96) if state["page"] == "home" else None
             if state["page"] != "daily":
                 return None
             if name in {"每日任务", "返回主菜单_文字"}:
@@ -313,7 +320,8 @@ def test_reward_completion_requires_score_and_all_five_claimed(
     tasker = Tasker()
     assert tasker.bind(resource, controller)
     overrides = {name: predicate("DailyRewardPage") for name in (
-        "每日任务", "返回主菜单_文字", "关闭奖励", "一键领取_任务", *("领取活跃"+tier for tier in TIERS))}
+        "每日任务", "返回主菜单_文字", "关闭奖励", "一键领取_任务", "主界面_战斗节点",
+        *("领取活跃"+tier for tier in TIERS))}
     # Begin on the synthetic daily page, but use the actual entry/admission and
     # Mark before validating the reward flow. Only omit the unrelated navigation.
     overrides["日常断点_领取任务"] = {"next": ["每日任务"]}
@@ -329,17 +337,17 @@ def test_reward_completion_requires_score_and_all_five_claimed(
         assert job.succeeded, _trace(tasker, job)
         names = [tasker.get_node_detail(i).name for i in job.get().node_id_list]
         assert names[:4] == ["任务", dp.ADMIT_NODE, "日常断点_领取任务", "每日任务"]
-        assert ("任务失败优雅退出" not in names) is completes
-        assert ("每日活跃宝箱全部已领" in names) is completes
-        assert ("日常完成_领取任务" in names) is completes
-        assert dp.is_done("领取任务", path=ledger) is completes
+        assert ("任务失败优雅退出" not in names) is (outcome != "incomplete"), (outcome, " | ".join(names))
+        assert ("每日活跃宝箱全部已领" in names) is (outcome == "all-claimed"), (outcome, " | ".join(names))
+        assert ("每日活跃不足返回" in names) is (outcome == "shortfall"), (outcome, " | ".join(names))
+        assert ("日常完成_领取任务" in names) is (outcome != "incomplete"), (outcome, " | ".join(names))
+        assert dp.is_done("领取任务", path=ledger) is (outcome != "incomplete")
         assert state["collections"] == collects
-        if completes:
-            # This path uses the real ClickAnchor at the right edge of the recognized label.
-            assert state["home"] == [(315, 37)]
-        else:
-            # The shortfall exit is still a regular randomized click within the label.
-            assert all(245 <= x < 315 and 20 <= y < 55 for x, y in state["home"])
+        # 两条完成路径都从任务面板点返回：短差路走标签框内的普通点击，
+        # 全领路走 ClickAnchor 贴右缘，所以分别校验点击落点。
+        assert all(245 <= x < 316 and 20 <= y < 55 for x, y in state["home"]), state["home"]
+        if outcome == "all-claimed":
+            assert (315, 37) in state["home"], state["home"]
     finally:
         stop_and_wait_idle(tasker)
 
