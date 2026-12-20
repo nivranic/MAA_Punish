@@ -111,7 +111,7 @@
                 "roi": [
                     0,
                     33,
-                    215,
+                    275,
                     342
                 ],
                 "expected": "逐浪拾光"
@@ -147,9 +147,9 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    1083,
+                    1023,
                     528,
-                    197,
+                    257,
                     192
                 ],
                 "expected": [
@@ -180,9 +180,9 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    940,
+                    880,
                     122,
-                    340,
+                    400,
                     483
                 ],
                 "expected": "^领取$"
@@ -200,10 +200,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    7,
-                    124,
-                    264,
-                    406
+                    0,
+                    72,
+                    326,
+                    462
                 ],
                 "expected": "每日"
             }
@@ -211,17 +211,19 @@
         "action": {
             "type": "Click"
         },
-        "post_delay": 1000,
+        "post_wait_freezes": {
+            "time": 800
+        },
         "next": [
             "一键领取_任务",
             "每日活跃宝箱全部已领",
             "每日活跃不足奖励已领",
-            "领取活跃0-19",
-            "领取活跃20-39",
-            "领取活跃40-59",
-            "领取活跃60-79",
-            "领取活跃80-99",
             "领取活跃100",
+            "领取活跃80-99",
+            "领取活跃60-79",
+            "领取活跃40-59",
+            "领取活跃20-39",
+            "领取活跃0-19",
             "[JumpBack]关闭奖励"
         ]
     },
@@ -321,13 +323,40 @@
                 "lower": [55, 110, 100], "upper": [95, 255, 255], "count": 200}
         }
     },
-    // 7.0.0 进度 ROI：旧 [328,655,100,49] 在 7.0.0 帧上读到 "35/10"；
-    // 新 [292,625,104,58] 覆盖完整 "135"（离线 MaaFramework OCR 0.999994）。
+    "今日活跃度": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [150, 539, 247, 173],
+                "expected": "今日活跃度"
+            }
+        }
+    },
     "领取活跃0-19": {
         "timeout": 3000,
         "on_error": [
             "任务失败优雅退出"
         ],
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "今日活跃度",
+                    "识别活跃0-19"
+                ]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 800
+        },
+        "next": [
+            "[JumpBack]关闭奖励",
+            "每日活跃不足返回"
+        ]
+    },
+    // 7.0.0 进度 ROI：旧 [328,655,100,49] 在 7.0.0 帧上读到 "35/10"；
+    // 新 [292,625,104,58] 覆盖完整 "135"（离线 MaaFramework OCR 0.999994）。
+    "识别活跃0-19": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -340,18 +369,44 @@
                 "expected": "^(0?[0-9]|1[0-9])$",
                 "only_rec": true
             }
-        },
-        "post_delay": 1000,
-        "next": [
-            "[JumpBack]关闭奖励",
-            "每日活跃不足返回"
-        ]
+        }
     },
     "领取活跃20-39": {
         "timeout": 3000,
         "on_error": [
             "任务失败优雅退出"
         ],
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "今日活跃度",
+                    "识别活跃20-39"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    621,
+                    638
+                ]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 800
+        },
+        "next": [
+            "[JumpBack]关闭奖励",
+            // 领完一档回到面板重新判一次：活跃度够高时可能还有别的档没领，
+            // 直接走 每日活跃不足返回 会把剩下的档留在那儿，还顺手把任务记成完成。
+            // 回到 每日任务 时「每日活跃不足奖励已领」排在领取节点前面，
+            // 所以这一档已经领过会立刻命中它、退出，不会原地打转。
+            "每日任务"
+        ]
+    },
+    "识别活跃20-39": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -364,31 +419,40 @@
                 "expected": "^(2[0-9]|3[0-9])$",
                 "only_rec": true
             }
-        },
-        "action": {
-            "type": "Click",
-            "param": {
-                "target": [
-                    621,
-                    638
-                ]
-            }
-        },
-        "post_delay": 1000,
-        "next": [
-            "[JumpBack]关闭奖励",
-            // 领完一档回到面板重新判一次：活跃度够高时可能还有别的档没领，
-            // 直接走 每日活跃不足返回 会把剩下的档留在那儿，还顺手把任务记成完成。
-            // 回到 每日任务 时「每日活跃不足奖励已领」排在领取节点前面，
-            // 所以这一档已经领过会立刻命中它、退出，不会原地打转。
-            "每日任务"
-        ]
+        }
     },
     "领取活跃40-59": {
         "timeout": 3000,
         "on_error": [
             "任务失败优雅退出"
         ],
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "今日活跃度",
+                    "识别活跃40-59"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    754,
+                    638
+                ]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 800
+        },
+        "next": [
+            "[JumpBack]关闭奖励",
+            "每日任务"
+        ]
+    },
+    "识别活跃40-59": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -401,27 +465,40 @@
                 "expected": "^(4[0-9]|5[0-9])$",
                 "only_rec": true
             }
-        },
-        "action": {
-            "type": "Click",
-            "param": {
-                "target": [
-                    754,
-                    638
-                ]
-            }
-        },
-        "post_delay": 1000,
-        "next": [
-            "[JumpBack]关闭奖励",
-            "每日任务"
-        ]
+        }
     },
     "领取活跃60-79": {
         "timeout": 3000,
         "on_error": [
             "任务失败优雅退出"
         ],
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "今日活跃度",
+                    "识别活跃60-79"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    887,
+                    638
+                ]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 800
+        },
+        "next": [
+            "[JumpBack]关闭奖励",
+            "每日任务"
+        ]
+    },
+    "识别活跃60-79": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -434,27 +511,40 @@
                 "expected": "^(6[0-9]|7[0-9])$",
                 "only_rec": true
             }
-        },
-        "action": {
-            "type": "Click",
-            "param": {
-                "target": [
-                    887,
-                    638
-                ]
-            }
-        },
-        "post_delay": 1000,
-        "next": [
-            "[JumpBack]关闭奖励",
-            "每日任务"
-        ]
+        }
     },
     "领取活跃80-99": {
         "timeout": 3000,
         "on_error": [
             "任务失败优雅退出"
         ],
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "今日活跃度",
+                    "识别活跃80-99"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1020,
+                    638
+                ]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 800
+        },
+        "next": [
+            "[JumpBack]关闭奖励",
+            "每日任务"
+        ]
+    },
+    "识别活跃80-99": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -467,27 +557,40 @@
                 "expected": "^(8[0-9]|9[0-9])$",
                 "only_rec": true
             }
-        },
-        "action": {
-            "type": "Click",
-            "param": {
-                "target": [
-                    1020,
-                    638
-                ]
-            }
-        },
-        "post_delay": 1000,
-        "next": [
-            "[JumpBack]关闭奖励",
-            "每日任务"
-        ]
+        }
     },
     "领取活跃100": {
         "timeout": 3000,
         "on_error": [
             "任务失败优雅退出"
         ],
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "今日活跃度",
+                    "识别活跃100"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1154,
+                    638
+                ]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 800
+        },
+        "next": [
+            "[JumpBack]关闭奖励",
+            "每日活跃宝箱全部已领"
+        ]
+    },
+    "识别活跃100": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -500,21 +603,7 @@
                 "expected": "^(1([0-9]{2})|200)$",
                 "only_rec": true
             }
-        },
-        "action": {
-            "type": "Click",
-            "param": {
-                "target": [
-                    1154,
-                    638
-                ]
-            }
-        },
-        "post_delay": 1000,
-        "next": [
-            "[JumpBack]关闭奖励",
-            "每日活跃宝箱全部已领"
-        ]
+        }
     },
     "每周任务": {
         "recognition": {
@@ -523,7 +612,7 @@
                 "roi": [
                     9,
                     184,
-                    237,
+                    297,
                     355
                 ],
                 "expected": "每周"
@@ -532,7 +621,9 @@
         "action": {
             "type": "Click"
         },
-        "post_delay": 1000,
+        "post_wait_freezes": {
+            "time": 800
+        },
         "next": [
             "[JumpBack]一键领取_定期",
             "[JumpBack]领取补签卡1",
@@ -550,7 +641,7 @@
                 "roi": [
                     0,
                     115,
-                    324,
+                    384,
                     282
                 ],
                 "expected": [
@@ -680,7 +771,7 @@
                 "roi": [
                     9,
                     184,
-                    237,
+                    297,
                     355
                 ],
                 "expected": "勤务"
@@ -689,7 +780,9 @@
         "action": {
             "type": "Click"
         },
-        "post_delay": 1000,
+        "post_wait_freezes": {
+            "time": 800
+        },
         "next": [
             "一键领取_勤务",
             "每日任务"
@@ -702,15 +795,16 @@
         // 12-19 修：roi 从 [880,245,100,50] 左移并加宽。7.0.0 主界面「任务」牌整体左移到
         // x≈851 起，旧 roi 把「任」裁掉，OCR 只读到「务」(实拍 box [880,258,29,30])，
         // expected「任务」永不命中，任务面板打不开，领取任务 8 秒空转失败。
-        // 右边界 960 仍在本牌内，避开 x≈962 的「战」字。
+        // 右边界 960 仍在本牌内，避开 x≈962 的「战」字；上游本轮把左缘再向中心扩到 760，
+        // 一并采用（右界沿用本机实拍约束，取 [760,245,200,50]）。
         "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
                 "roi": [
-                    845,
+                    760,
                     245,
-                    115,
+                    200,
                     50
                 ],
                 "expected": "任务",
@@ -743,7 +837,9 @@
         "action": {
             "type": "Click"
         },
-        "post_delay": 1000,
+        "post_wait_freezes": {
+            "time": 800
+        },
         "next": [
             "关闭奖励"
         ]
@@ -760,7 +856,9 @@
         "action": {
             "type": "Click"
         },
-        "post_delay": 1000,
+        "post_wait_freezes": {
+            "time": 800
+        },
         "next": [
             "关闭奖励_勤务"
         ]
@@ -777,7 +875,9 @@
         "action": {
             "type": "Click"
         },
-        "post_delay": 1000,
+        "post_wait_freezes": {
+            "time": 800
+        },
         "next": [
             "关闭奖励_任务"
         ]
@@ -800,7 +900,9 @@
                 ]
             }
         },
-        "post_delay": 1000,
+        "post_wait_freezes": {
+            "time": 800
+        },
         "next": [
             "每日任务",
             "[JumpBack]关闭奖励"
@@ -824,7 +926,9 @@
                 ]
             }
         },
-        "post_delay": 1000,
+        "post_wait_freezes": {
+            "time": 800
+        },
         "next": [
             "每日任务",
             "[JumpBack]关闭奖励"

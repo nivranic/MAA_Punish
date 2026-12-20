@@ -6,7 +6,7 @@ from typing import Any
 
 SIGNAL_BALL_SLOT_COUNT = 8
 
-# 与 Pipeline 消球1~8 点击位置一致；此处仅用于 TemplateMatch box 映射到槽位编号。
+# 标准布局的 8 槽中心；Pixel 识别与 TemplateMatch box 映射都用这一套为基准。
 SIGNAL_BALL_SLOT_CENTERS: tuple[tuple[int, int], ...] = (
     (1220, 500),  # 1
     (1111, 500),  # 2
@@ -17,6 +17,15 @@ SIGNAL_BALL_SLOT_CENTERS: tuple[tuple[int, int], ...] = (
     (569, 500),  # 7
     (460, 500),  # 8
 )
+
+# 异形屏避让 / 新界面：右侧 HUD 整体左移约 45px，球槽同偏移（vivo 1080×2376 实测）。
+# 仅当配置没有额外自定义偏移时启用第二套候选，与标准布局同时匹配。
+_AVOID_SLOT_SHIFT_X = -45
+SIGNAL_BALL_SLOT_AVOID_CENTERS: tuple[tuple[int, int], ...] = tuple(
+    (x + _AVOID_SLOT_SHIFT_X, y) for x, y in SIGNAL_BALL_SLOT_CENTERS
+)
+
+# Pipeline 消球1~8 的点击坐标取标准/避让两套槽位的重叠区，识别侧两套都覆盖。
 
 
 def signal_ball_slot_centers(context: Any) -> tuple[tuple[int, int], ...] | None:
@@ -47,14 +56,24 @@ def signal_ball_slot_centers(context: Any) -> tuple[tuple[int, int], ...] | None
 
 def slot_index_from_box(
     box: Any,
-    slot_centers: tuple[tuple[int, int], ...] = SIGNAL_BALL_SLOT_CENTERS,
+    slot_centers: tuple[tuple[int, int], ...] | None = None,
 ) -> int:
-    """识别 box 落在哪一号槽（0~7）；无匹配或解析失败返回 -1。"""
+    """识别 box 落在哪一号槽（0~7）；无匹配或解析失败返回 -1。
+
+    不传 ``slot_centers`` 时标准与避让两套槽位都参与匹配（未校准时兜底）；
+    调用方给了本场校准后的八槽就只认这一套，避免跨布局误映射。
+    """
     try:
         x, y, w, h = box
-        for idx, (pos_x, pos_y) in enumerate(slot_centers):
-            if x <= pos_x <= x + w and y <= pos_y <= y + h:
-                return idx
+        tables = (
+            (SIGNAL_BALL_SLOT_CENTERS, SIGNAL_BALL_SLOT_AVOID_CENTERS)
+            if slot_centers is None
+            else (slot_centers,)
+        )
+        for centers in tables:
+            for idx, (pos_x, pos_y) in enumerate(centers):
+                if x <= pos_x <= x + w and y <= pos_y <= y + h:
+                    return idx
         return -1
     except (TypeError, ValueError):
         return -1

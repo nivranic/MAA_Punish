@@ -36,6 +36,7 @@ from action.combat.core.provider import (
     Roguelike3IdentityError,
     roguelike3_identity_required,
 )
+from action.combat.entry.battle_capture import capture_battle_first_frame
 from action.combat.core.fresh_entry import preparation_entry_requested
 from action.combat.core.session import (
     CombatOutcome,
@@ -116,6 +117,7 @@ class CombatRunner(CustomAction):
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
+        capture_battle_first_frame(context)
         self.last_outcome: CombatOutcome | None = None
         combat: CombatTask | None = None
         r3_identity = False

@@ -117,7 +117,8 @@ def test_reward_jumpbacks_still_return_before_duty_and_daily():
 @pytest.mark.parametrize("value,branch", [(13, "0-19"), (20, "20-39"), (39, "20-39"),
     (40, "40-59"), (60, "60-79"), (80, "80-99"), (99, "80-99"), (100, "100"), (130, "100"), (200, "100")])
 def test_daily_activity_reads_complete_numerator_without_the_denominator(value, branch):
-    candidates = {name: node for name, node in NODES.items() if name.startswith("领取活跃")}
+    # 上游把「领取活跃X」拆成 And(今日活跃度, 识别活跃X)：ROI/正则落在识别节点上。
+    candidates = {name: node for name, node in NODES.items() if name.startswith("识别活跃")}
     for node in candidates.values():
         param = node["recognition"]["param"]
         x, y, width, height = param["roi"]
@@ -137,7 +138,7 @@ def test_daily_activity_reads_complete_numerator_without_the_denominator(value, 
         assert re.search(param["expected"], "130/100") is None
     matches = [name for name, node in candidates.items()
                if re.search(node["recognition"]["param"]["expected"], str(value))]
-    assert matches == ["领取活跃" + branch]
+    assert matches == ["识别活跃" + branch]
 
 
 @pytest.mark.parametrize("branch,box", [

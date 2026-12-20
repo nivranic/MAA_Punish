@@ -42,6 +42,11 @@ from recognition.exclusives.PurchaseObservation import (
 )
 
 from sink.resolution_check import AspectRatioChecker
+from sink.ui_offset_warning import (
+    UiOffsetWarningContextSink,
+    UiOffsetWarningTaskerSink,
+)
+from sink.uid_module_reset import UidModuleReset
 
 
 # 上游 main 合并进来的组件导入（2026-12-18）
@@ -60,7 +65,6 @@ from recognition.exclusives.BoxCacheFresh import BoxCacheFresh
 from recognition.exclusives.ClashPrompt import ClashPrompt
 from recognition.exclusives.TeamRosterNeeded import TeamRosterNeeded
 from recognition.exclusives.MainStoryLatestLevel import MainStoryLatestLevel
-from recognition.exclusives.MainStoryQualified import MainStoryQualified
 from recognition.exclusives.MainStoryUnfinishedChapter import (
     MainStoryUnfinishedChapter,
 )
@@ -130,6 +134,21 @@ class Agent_R03UnconfirmedSettlement(R03UnconfirmedSettlement):
 
 @AgentServer.tasker_sink()
 class Tasker_AspectRatioChecker(AspectRatioChecker):
+    pass
+
+
+@AgentServer.tasker_sink()
+class Tasker_UidModuleReset(UidModuleReset):
+    pass
+
+
+@AgentServer.tasker_sink()
+class Tasker_UiOffsetWarning(UiOffsetWarningTaskerSink):
+    pass
+
+
+@AgentServer.context_sink()
+class Context_UiOffsetWarning(UiOffsetWarningContextSink):
     pass
 
 @AgentServer.custom_action("LoadROIZone")
@@ -275,9 +294,6 @@ class Agent_SiegePickRole(SiegePickRole):
     pass
 @AgentServer.custom_recognition("MainStoryLatestLevel")
 class Agent_MainStoryLatestLevel(MainStoryLatestLevel):
-    pass
-@AgentServer.custom_recognition("MainStoryQualified")
-class Agent_MainStoryQualified(MainStoryQualified):
     pass
 @AgentServer.custom_recognition("MainStoryUnfinishedChapter")
 class Agent_MainStoryUnfinishedChapter(MainStoryUnfinishedChapter):
