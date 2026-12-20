@@ -325,6 +325,10 @@ def test_mapping_owner_keeps_combat_inside_a_proven_d08_branch(tmp_path, monkeyp
     detection = {"type": "Custom", "param": {"custom_recognition": "TestMappingOwnerPage"}}
     progress = {"type": "Custom", "param": {"custom_action": "TestMappingOwnerProgress"}}
     patch = mapping["pipeline_override"]
+    # 7.0.0 起 entry.next 首位多了 检查UID，它要读个人主页，合成帧上必然失败并走到
+    # 检查UID_失败 → 任务失败优雅退出，整套回放根本到不了历战映射。与 d08 用例一致，
+    # 这里按「本次已读过」把它置灰。
+    patch["检查UID"] = {"enabled": False}
     for name in (
         members, clear, saved, LOADING, POPUP, TEXT, COLOR, TOAST, "未选择队长",
         "活动未开启", "覆盖布局菜单", "识别历战分数", "前往作战", "打开历战映射", "打开挑战", "打开战斗",
