@@ -344,6 +344,17 @@ def test_mapping_owner_keeps_combat_inside_a_proven_d08_branch(tmp_path, monkeyp
     patch[map_start]["recognition"] = {"param": {"expected": "^START$", "only_rec": True}}
     patch[saved].update(action="StopTask")
     patch[LOADING].update(action=progress)
+    expired = []
+
+    def stop():
+        expired.append(True)
+        tasker.post_stop()
+
+    # 这条回放走完整条 历战映射 入口链，到不了 saved 时没有任何上限，会 CPU 满转几十
+    # 分钟（2026-12-20 实测单参数 30 分钟未返回）。看门狗先把它变成可定位的失败。
+    watchdog = Timer(120, stop)
+    watchdog.daemon = True
+    watchdog.start()
     try:
         job = tasker.post_task(mapping["entry"], patch).wait()
         native_success = job.succeeded
@@ -355,6 +366,8 @@ def test_mapping_owner_keeps_combat_inside_a_proven_d08_branch(tmp_path, monkeyp
             }}}).wait()
             assert probe.succeeded
     finally:
+        watchdog.cancel()
+        watchdog.join()
         stop_and_wait_idle(tasker)
 
     admitted = [mapping["entry"], daily_progress.ADMIT_NODE]
