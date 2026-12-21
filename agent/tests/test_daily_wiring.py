@@ -146,6 +146,38 @@ def test_purchase_root_pointer_and_mark_agree_in_every_case():
             assert effective["attach"]["daily_progress_key"] == key
 
 
+def test_dorm_shop_scrolled_left_list_is_pulled_back_to_top_before_giving_up():
+    """2026-12-22 06:11 真机：宿舍商店打开时停在「遣测商店 → 稀有道具兑换」，左列表向上滚过一截。
+
+    on_error 帧 0611-dorm-shop.png：最上面只露半截「家具币商店」，下面依次是黑卡商店/遣测商店(展开)/
+    稀有道具兑换…；在宿舍币商店中、选择宿舍币商店 的 OCR 都读不到「宿舍币商店」，20 秒后失败退出。
+    两个宿舍购买 case 的断点候选表都要在「宿舍币商店」读不到时先把左列表拖回顶部。
+    """
+    nodes = _load_nodes(PIPE)
+    hidden = nodes["宿舍币商店_未露出"]
+    assert hidden["inverse"] is True
+    assert hidden["recognition"]["type"] == "OCR"
+    assert hidden["recognition"]["param"]["expected"] == "宿舍币商店"
+    pull = nodes["宿舍币商店_列表回顶"]
+    assert pull["recognition"]["param"]["all_of"] == ["遣测商店内部_文字", "宿舍币商店_未露出"]
+    swipe = pull["action"]
+    assert swipe["type"] == "Swipe"
+    begin, end = swipe["param"]["begin"], swipe["param"]["end"]
+    assert begin[0] == end[0] and end[1] > begin[1], "向下拖左列表才会回到顶部"
+
+    guard = nodes["日常断点_购买物品_宿舍"]["next"]
+    assert guard.index("[JumpBack]宿舍币商店_列表回顶") == guard.index("[JumpBack]选择宿舍币商店") + 1
+
+    buys = json.loads((ROOT / "tasks" / "购买物品.json").read_text(encoding="utf-8"))
+    cases = {case["name"]: case["pipeline_override"]["日常断点_购买物品_宿舍"]["next"]
+             for case in buys["option"]["选择物品"]["cases"]
+             if "日常断点_购买物品_宿舍" in case.get("pipeline_override", {})}
+    d13 = cases["涂装设计草稿-宿舍商店"]
+    assert d13.index("[JumpBack]宿舍币商店_列表回顶") == d13.index("[JumpBack]选择宿舍币商店") + 1
+    d14 = cases["武器设计草稿-宿舍商店"]
+    assert d14.index("[JumpBack]宿舍币商店_列表回顶") == d14.index("D14稀有道具兑换页") + 1
+
+
 def test_norman_checkpoint_has_plain_return_as_last_resort():
     """诺曼断点最末端保留左上角「返回」兜底。
 

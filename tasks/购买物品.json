@@ -38,6 +38,7 @@
                                 "在宿舍币商店中",
                                 "[JumpBack]关闭奖励",
                                 "[JumpBack]选择宿舍币商店",
+                                "[JumpBack]宿舍币商店_列表回顶",
                                 "[JumpBack]打开宿舍商店",
                                 "[JumpBack]打开宿舍"
                             ]
@@ -63,6 +64,7 @@
                             },
                             "next": [
                                 "D14稀有道具兑换页",
+                                "[JumpBack]宿舍币商店_列表回顶",
                                 "遣测商店内部",
                                 "[JumpBack]关闭奖励",
                                 "[JumpBack]打开遣测商店",
