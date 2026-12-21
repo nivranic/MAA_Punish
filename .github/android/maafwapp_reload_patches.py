@@ -1,4 +1,10 @@
-"""Safe source reload additions for the fixed MaaFwApp bc55dac baseline."""
+"""Safe source reload additions for the fixed MaaFwApp bc55dac baseline.
+
+这里也承载与其他模块共用锚点区域的合并补丁：AIDL 方法声明（含 86/87/88）、
+RemoteServiceImpl 的 devReload/hotReloadResource、MaaRunner 的热重载实现、
+SessionViewModel 的重载分支、FakePrivilegedService 的 AIDL stub。新增功能不要
+再往这些位置叠加补丁，直接改对应条目。
+"""
 
 KOTLIN = "app/src/main/java/com/aliothmoon/maafw/"
 
@@ -110,8 +116,15 @@ RELOAD_PATCHES = (
     ),
     (
         "app/src/test/java/com/aliothmoon/maafw/privileged/FakePrivilegedService.kt",
-        "    override fun asBinder(): IBinder? = null\n",
-        '    override fun asBinder(): IBinder? = null\n    override fun devReload(requestJson: String?): String = """{"operation_id":"","phase":"rejected","reason":"maintenance_not_supported_by_fake"}"""\n',
+        "    override fun asBinder(): IBinder? = null",
+        "    override fun asBinder(): IBinder? = null\n"
+        "    override fun devReload(requestJson: String?): String = \"\"\"{\"operation_id\":\"\",\"phase\":\"rejected\",\"reason\":\"maintenance_not_supported_by_fake\"}\"\"\"\n"
+        "    override fun hotReloadResource(): String = \"\"\n"
+        "\n"
+        "    /** 调试档请求；默认原样回报生效位，测试可覆写 */\n"
+        "    var deviceProfileResult: (Int) -> Int = { it }\n"
+        "\n"
+        "    override fun applyDeviceProfile(flags: Int): Int = deviceProfileResult(flags)",
     ),
     (
         KOTLIN + "privileged/RemoteServiceManager.kt",
@@ -220,13 +233,118 @@ RELOAD_PATCHES = (
     ),
     (
         "app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl",
-        "    boolean setPackageNetworkingEnabled(String packageName, boolean enabled) = 84;\n}",
-        "    boolean setPackageNetworkingEnabled(String packageName, boolean enabled) = 84;\n\n    /** Fixed private maintenance protocol; never executes tasks or destroys the display. */\n    String devReload(String requestJson) = 86;\n}",
+        "    boolean setPackageNetworkingEnabled(String packageName, boolean enabled) = 84;\n",
+        "    boolean setPackageNetworkingEnabled(String packageName, boolean enabled) = 84;\n"
+        "\n"
+        "    /** Fixed private maintenance protocol; never executes tasks or destroys the display. */\n"
+        "    String devReload(String requestJson) = 86;\n"
+        "\n"
+        "    /**\n"
+        "     * 只重载 Resource 与 Agent，保留 controller 与虚拟屏：游戏画面不会中断\n"
+        "     *\n"
+        "     * 返回空串表示已完成；否则是没做的原因（没 prepare 过、正在跑、显示环境变了）\n"
+        "     */\n"
+        "    String hotReloadResource() = 87;\n"
+        "\n"
+        "    /** 调试档：bit0=深色模式, bit1=关自动亮度, bit2=亮度最低, bit3=直驱供电（仅充电时尝试）；返回实际生效的位掩码 */\n"
+        "    int applyDeviceProfile(int flags) = 88;\n",
     ),
     (
-        KOTLIN + "remote/MaaRunner.kt",
-        "    private val callbackRef = AtomicReference<IMaaRunnerCallback?>()\n",
-        "    private val callbackRef = AtomicReference<IMaaRunnerCallback?>()\n" + NATIVE_MEMBERS,
+        "app/src/main/java/com/aliothmoon/maafw/remote/MaaRunner.kt",
+        "    private val callbackRef = AtomicReference<IMaaRunnerCallback?>()",
+        "    private val callbackRef = AtomicReference<IMaaRunnerCallback?>()\n"
+        "\n"
+        "    private var devPreviousController: Pointer? = null\n"
+        "    private var devAgentGeneration = 0L\n"
+        "    private var devLastPayload: RunPlanPayload? = null\n"
+        "    private val devMaintenance = com.aliothmoon.maafw.devsession.DevNativeMaintenance(\n"
+        "        lock = lifecycleLock,\n"
+        "        worker = worker,\n"
+        "        nowMs = { System.nanoTime() / 1_000_000 },\n"
+        "        requestStop = { stop() },\n"
+        "        releaseStopped = ::devReleaseStopped,\n"
+        "        prepare = ::devPrepare,\n"
+        "        evidence = {\n"
+        "            com.aliothmoon.maafw.devsession.DevNativeStatus(\n"
+        "                agent_generation = devAgentGeneration,\n"
+        "                display_id = boundDisplayId ?: -1,\n"
+        "                controller_reused = controller != null && controller == devPreviousController,\n"
+        "                prepared_payload = devLastPayload?.let { runPlanWireJson.encodeToString(RunPlanPayload.serializer(), it.copy(tasks = emptyList())) }.orEmpty(),\n"
+        "            )\n"
+        "        },\n"
+        "    )\n"
+        "\n"
+        "    fun isDevMaintaining(): Boolean = devMaintenance.isBusy()\n"
+        "\n"
+        "    fun devReload(request: com.aliothmoon.maafw.devsession.DevNativeRequest): com.aliothmoon.maafw.devsession.DevNativeStatus =\n"
+        "        devMaintenance.handle(request)\n"
+        "\n"
+        "    private fun devReleaseStopped(deadline: Long, cancelled: () -> Boolean): Boolean {\n"
+        "        val lib = MaaFrameworkLoader.library ?: return resource == null && tasker == null && agents.isEmpty()\n"
+        "        val handle = synchronized(lifecycleLock) { tasker }\n"
+        "        if (handle != null) {\n"
+        "            lib.MaaTaskerPostStop(handle)\n"
+        "            while (lib.MaaTaskerRunning(handle).toInt() != 0) {\n"
+        "                if (cancelled() || System.nanoTime() / 1_000_000 >= deadline) return false\n"
+        "                Thread.sleep(TASKER_STOP_POLL_MILLIS)\n"
+        "            }\n"
+        "        }\n"
+        "        if (cancelled()) return false\n"
+        "        // Do not take/destroy handles until the native Running barrier is proven.\n"
+        "        devPreviousController = controller\n"
+        "        releaseResource(lib)\n"
+        "        return !cancelled()\n"
+        "    }\n"
+        "\n"
+        "    private fun devPrepare(json: String): String? {\n"
+        "        val lib = MaaFrameworkLoader.library ?: return \"framework_not_loaded\"\n"
+        "        val payload = runPlanWireJson.decodeFromString<RunPlanPayload>(json)\n"
+        "        if (payload.tasks.isNotEmpty()) return \"maintenance_cannot_run_tasks\"\n"
+        "        val old = devLastPayload ?: return \"display_not_previously_prepared\"\n"
+        "        if (controller == null || lib.MaaControllerConnected(controller).toInt() == 0 ||\n"
+        "            old.displayMode != payload.displayMode || old.screenWidth != payload.screenWidth ||\n"
+        "            old.screenHeight != payload.screenHeight || old.apkPath != payload.apkPath ||\n"
+        "            old.nativeLibraryDir != payload.nativeLibraryDir\n"
+        "        ) return \"controller_environment_changed\"\n"
+        "        val display = if (payload.displayMode == DisplayMode.PRIMARY) PrimaryDisplayManager.DISPLAY_ID\n"
+        "            else VirtualDisplayManager.getDisplayId()\n"
+        "        if (display != boundDisplayId) return \"display_environment_changed\"\n"
+        "        val root = projectRoot?.let { java.io.File(it) }?.canonicalFile ?: return \"project_root_missing\"\n"
+        "        if (payload.resourcePaths.any { !java.io.File(it).canonicalFile.toPath().startsWith(root.toPath()) }) {\n"
+        "            return \"resource_path_outside_pi\"\n"
+        "        }\n"
+        "        val failed = prepare(lib, payload)\n"
+        "        return if (failed == null) null else \"resource_or_agent_prepare_failed\"\n"
+        "    }\n"
+        "\n"
+        "    /**\n"
+        "     * 只换 Resource 与 Agent，保留 controller 与虚拟屏：游戏画面不会中断\n"
+        "     *\n"
+        "     * 拒绝条件与 [devPrepare] 同一套——没 prepare 过、正在跑、显示环境变了都直接返回原因，\n"
+        "     * 调用方据此退化成「重启 App」并在界面上说清楚为什么没做\n"
+        "     */\n"
+        "    fun hotReloadResource(): String? {\n"
+        "        val lib = MaaFrameworkLoader.library ?: return \"framework_not_loaded\"\n"
+        "        synchronized(lifecycleLock) {\n"
+        "            if (running) return \"running\"\n"
+        "            if (devMaintenance.isBusy()) return \"maintenance_busy\"\n"
+        "        }\n"
+        "        val payload = devLastPayload ?: return \"display_not_previously_prepared\"\n"
+        "        val ctrl = synchronized(lifecycleLock) { controller } ?: return \"controller_missing\"\n"
+        "        if (lib.MaaControllerConnected(ctrl).toInt() == 0) return \"controller_disconnected\"\n"
+        "        val display = if (payload.displayMode == DisplayMode.PRIMARY) PrimaryDisplayManager.DISPLAY_ID\n"
+        "            else VirtualDisplayManager.getDisplayId()\n"
+        "        if (display == DefaultDisplayConfig.DISPLAY_NONE || display != boundDisplayId) {\n"
+        "            return \"display_environment_changed\"\n"
+        "        }\n"
+        "        return runCatching {\n"
+        "            worker.submit(java.util.concurrent.Callable {\n"
+        "                // releaseResource 会连 tasker 与 agent 一起收掉，prepare 再从盘上重建\n"
+        "                synchronized(lifecycleLock) { releaseResource(lib) }\n"
+        "                prepare(lib, payload)?.detail\n"
+        "            }).get(HOT_RELOAD_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)\n"
+        "        }.getOrElse { \"hot_reload_failed: ${it.message}\" }\n"
+        "    }",
     ),
     (
         KOTLIN + "remote/MaaRunner.kt",
@@ -285,26 +403,34 @@ RELOAD_PATCHES = (
         "    private fun releaseAgents() {\n        loadedAuditEnvironment = null\n        agents.forEach { releaseAgent(it) }",
     ),
     (
-        KOTLIN + "remote/RemoteServiceImpl.kt",
-        "    override fun isRunning(): Boolean = runner.isRunning()\n",
-        '''    override fun isRunning(): Boolean = runner.isRunning()
-
-    override fun devReload(requestJson: String?): String {
-        return try {
-            require(!requestJson.isNullOrBlank() && requestJson.length <= 1_048_576)
-            val request = com.aliothmoon.maafw.devsession.devSessionJson.decodeFromString<com.aliothmoon.maafw.devsession.DevNativeRequest>(requestJson)
-            if (request.operation == "begin") stopDisplayWatchers()
-            val status = synchronized(devServiceLock) {
-                check(!destroyed.get()) { "remote_service_destroying" }
-                runner.devReload(request)
-            }
-            com.aliothmoon.maafw.devsession.devSessionJson.encodeToString(com.aliothmoon.maafw.devsession.DevNativeStatus.serializer(), status)
-        } catch (failure: Exception) {
-            com.aliothmoon.maafw.devsession.devSessionJson.encodeToString(com.aliothmoon.maafw.devsession.DevNativeStatus.serializer(),
-                com.aliothmoon.maafw.devsession.DevNativeStatus(phase = "rejected", reason = "invalid_or_conflicting_maintenance"))
-        }
-    }
-''',
+        "app/src/main/java/com/aliothmoon/maafw/remote/RemoteServiceImpl.kt",
+        "    override fun isRunning(): Boolean = runner.isRunning()\n"
+        "\n"
+        "    ",
+        "    override fun isRunning(): Boolean = runner.isRunning()\n"
+        "\n"
+        "    /** 只换 Resource 与 Agent；controller 与虚拟屏保留，游戏不中断 */\n"
+        "    override fun hotReloadResource(): String = devDisplayMutation(\"display_busy\") {\n"
+        "        runner.hotReloadResource().orEmpty()\n"
+        "    }\n"
+        "\n"
+        "    override fun devReload(requestJson: String?): String {\n"
+        "        return try {\n"
+        "            require(!requestJson.isNullOrBlank() && requestJson.length <= 1_048_576)\n"
+        "            val request = com.aliothmoon.maafw.devsession.devSessionJson.decodeFromString<com.aliothmoon.maafw.devsession.DevNativeRequest>(requestJson)\n"
+        "            if (request.operation == \"begin\") stopDisplayWatchers()\n"
+        "            val status = synchronized(devServiceLock) {\n"
+        "                check(!destroyed.get()) { \"remote_service_destroying\" }\n"
+        "                runner.devReload(request)\n"
+        "            }\n"
+        "            com.aliothmoon.maafw.devsession.devSessionJson.encodeToString(com.aliothmoon.maafw.devsession.DevNativeStatus.serializer(), status)\n"
+        "        } catch (failure: Exception) {\n"
+        "            com.aliothmoon.maafw.devsession.devSessionJson.encodeToString(com.aliothmoon.maafw.devsession.DevNativeStatus.serializer(),\n"
+        "                com.aliothmoon.maafw.devsession.DevNativeStatus(phase = \"rejected\", reason = \"invalid_or_conflicting_maintenance\"))\n"
+        "        }\n"
+        "    }\n"
+        "\n"
+        "    ",
     ),
     (
         KOTLIN + "remote/RemoteServiceImpl.kt",
@@ -483,9 +609,14 @@ RELOAD_PATCHES = (
         "        get() = runner.phase.isBusy || sourceMaintenance\n",
     ),
     (
-        KOTLIN + "session/SessionViewModel.kt",
-        "        .combine(piInstall.state) { base, install -> base.copy(piInstallState = install) }",
-        "        .combine(piInstall.state) { base, install -> base.copy(piInstallState = install) }\n        .combine(com.aliothmoon.maafw.devsession.DevReloadGuard.busy) { base, busy -> base.copy(sourceMaintenance = busy) }",
+        "app/src/main/java/com/aliothmoon/maafw/session/SessionViewModel.kt",
+        "        .combine(piInstall.state) { base, install -> base.copy(piInstallState = install",
+        "        .combine(piInstall.state) { base, install -> base.copy(piInstallState = install) }\n"
+        "        .combine(usbLease) { base, lease -> base.copy(usbDebugSessionActive = lease != null) }\n"
+        "        .combine(debugKeepAwake?.usbDebugConnected ?: MutableStateFlow(false)) { base, usb ->\n"
+        "            base.copy(usbDebugSessionActive = base.usbDebugSessionActive || usb)\n"
+        "        }\n"
+        "        .combine(com.aliothmoon.maafw.devsession.DevReloadGuard.busy) { base, busy -> base.copy(sourceMaintenance = busy",
     ),
     (
         KOTLIN + "session/SessionViewModel.kt",
@@ -493,9 +624,12 @@ RELOAD_PATCHES = (
         "        if (com.aliothmoon.maafw.devsession.DevReloadGuard.withConfigurationMutation { block(); true } != true) {\n            emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.msg_locked_while_running)))\n        }\n    }\n\n    private suspend fun guardedInstall(block: suspend () -> Unit) {\n        if (locked()) {\n            emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.msg_locked_while_running)))\n            return\n        }\n        block()\n    }\n\n    private fun locked(): Boolean",
     ),
     (
-        KOTLIN + "session/SessionViewModel.kt",
-        "SessionIntent.ReloadProject -> guarded {",
-        "SessionIntent.ReloadProject -> guardedInstall {",
+        "app/src/main/java/com/aliothmoon/maafw/session/SessionViewModel.kt",
+        " {\n"
+        "                projectRepository.reload",
+        "Install {\n"
+        "                projectRepository.reload()\n"
+        "                if (appSettings.hotReloadEnabled.value) hotReloadResource",
     ),
     (
         KOTLIN + "session/SessionViewModel.kt",

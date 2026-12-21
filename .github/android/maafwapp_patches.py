@@ -1,4 +1,9 @@
-"""固定 bc55dac MaaFwApp 的精确文本锚点；升级上游时需重新审查与运行真实 Kotlin 测试。"""
+"""固定 bc55dac MaaFwApp 的精确文本锚点；升级上游时需重新审查与运行真实 Kotlin 测试。
+
+锚点规则：每条补丁只锚上游原文，同一位置只允许一条补丁；多个功能要往同一处插内容时
+合并成一条（如 AIDL 的 86/87/88、RemoteServiceImpl 的 devReload/hotReloadResource、
+设置链路的 hotReloadEnabled/debugKeepAwake），不让后一条补丁锚在前一条插入的文本上。
+"""
 
 from maafwapp_debugkeepawake_patches import PATCHES as DEBUG_KEEP_AWAKE_PATCHES
 
@@ -210,18 +215,25 @@ PATCHES += (
         "        koin.get<ScreenSaverOverlayManager>().setup()\n        koin.get<DevSessionCoordinator>().setup()\n",
     ),
     (
-        KOTLIN + "di/CoreModule.kt",
-        "import com.aliothmoon.maafw.settings.search.SettingSearchNavigator\n",
-        "import com.aliothmoon.maafw.settings.search.SettingSearchNavigator\nimport com.aliothmoon.maafw.devsession.DevSessionCoordinator\nimport com.aliothmoon.maafw.devsession.DevReloadCoordinator\nimport com.aliothmoon.maafw.devsession.DevReloadMailboxBridge\n",
+        "app/src/main/java/com/aliothmoon/maafw/di/CoreModule.kt",
+        "import com.aliothmoon.maafw.settings.search.SettingSearchNavigator",
+        "import com.aliothmoon.maafw.settings.search.SettingSearchNavigator\n"
+        "import com.aliothmoon.maafw.device.DebugKeepAwakeController\n"
+        "import com.aliothmoon.maafw.devsession.DevSessionCoordinator\n"
+        "import com.aliothmoon.maafw.devsession.DevReloadCoordinator\n"
+        "import com.aliothmoon.maafw.devsession.DevReloadMailboxBridge",
     ),
     (
-        KOTLIN + "di/CoreModule.kt",
-        "    single { SettingSearchNavigator() }\n",
-        """    single { SettingSearchNavigator() }
-    single { DevSessionCoordinator(get(named<AppCoroutineScope>())) }
-    single { DevReloadCoordinator(androidContext(), get(named<AppCoroutineScope>()), get(), get(), get(), get(), get(), get(), get()) }
-    single { DevReloadMailboxBridge(get(), get(), get(named<AppCoroutineScope>())) }
-""",
+        "app/src/main/java/com/aliothmoon/maafw/di/CoreModule.kt",
+        "    single { SettingSearchNavigator() }\n"
+        "    single",
+        "    single { SettingSearchNavigator() }\n"
+        "    single { DevSessionCoordinator(get(named<AppCoroutineScope>())) }\n"
+        "    // 屏保与快捷面板共用同一份来源计数；调试档每个进程只推一次\n"
+        "    single { DebugKeepAwakeController(androidContext(), get(), get(named<AppCoroutineScope>())) }\n"
+        "    single { DevReloadCoordinator(androidContext(), get(named<AppCoroutineScope>()), get(), get(), get(), get(), get(), get(), get()) }\n"
+        "    single { DevReloadMailboxBridge(get(), get(), get(named<AppCoroutineScope>())) }\n"
+        "    single",
     ),
 )
 

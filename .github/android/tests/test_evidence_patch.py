@@ -13,10 +13,12 @@ class EvidencePatchTest(unittest.TestCase):
     def compose(self, name):
         content = (Path(__file__).parent / f"fixtures/{name}.bc55dac.kt").read_text(encoding="utf-8")
         patches = [(p, old, new) for p, old, new in PATCHES if p.endswith(f"/{name}.kt")]
-        # 补丁集里有链式条目（后续补丁锚在前一条刚插入的文本上），整套重复应用
-        # 本来就不能保持幂等；这里只验证它能干净地叠加到固定版本夹具上。
         for path, old, new in patches:
             content = patched_text(content, path, old, new)
+        repeated = content
+        for path, old, new in patches:
+            repeated = patched_text(repeated, path, old, new)
+        self.assertEqual(content, repeated)
         return content
 
     def test_app_sweeps_while_idle_under_its_existing_scope(self):

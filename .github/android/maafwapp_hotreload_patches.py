@@ -4,90 +4,113 @@
 游戏随虚拟屏一起带走。这里给它加一条 preserve-display 的路径：停 Tasker、释放
 Resource、保留 controller 与虚拟屏，再按上一次 prepare 的 payload 重建 Resource 与
 Agent。设置里的开关默认为开，关掉即回到旧行为，便于排查热重载本身的问题。
+
+与 reload / debug 模块共用锚点区域的内容（AIDL 声明、RemoteServiceImpl、
+MaaRunner、SessionViewModel 的重载分支）已合并到对应模块的补丁条目；本文件
+里的设置项条目也含有 debug 模块的字段，新增字段时直接改这些条目。
 """
 
 KOTLIN = "app/src/main/java/com/aliothmoon/maafw/"
 
 HOTRELOAD_PATCHES = (
     (
-        "app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl",
-        "    String devReload(String requestJson) = 86;\n}",
-        '    String devReload(String requestJson) = 86;\n'
+        "app/src/main/java/com/aliothmoon/maafw/settings/AppSettings.kt",
+        "    val screenSaverEnabled: String = \"fals",
+        "    val screenSaverEnabled: String = \"false\",\n"
         "\n"
         "    /**\n"
-        "     * 只重载 Resource 与 Agent，保留 controller 与虚拟屏：游戏画面不会中断\n"
-        "     *\n"
-        "     * 返回空串表示已完成；否则是没做的原因（没 prepare 过、正在跑、显示环境变了）\n"
+        "     * 「调试中，禁锁屏」：USB 调试会话存在时持一块亮屏锁并推一次调试档；\n"
+        "     * app 进程结束不还原任何系统设置\n"
         "     */\n"
-        "    String hotReloadResource() = 87;\n"
-        "}",
-    ),
-    (
-        KOTLIN + "settings/AppSettings.kt",
-        '    val screenSaverEnabled: String = "false",\n',
-        '    val screenSaverEnabled: String = "false",\n'
+        "    @PrefKey(default = \"false\")\n"
+        "    val debugKeepAwake: String = \"false\",\n"
         "\n"
         "    /**\n"
-        '     * 「重新加载项目」是否连带热重载 Resource（保留 controller 与虚拟屏）\n'
+        "     * 「重新加载项目」是否连带热重载 Resource（保留 controller 与虚拟屏）\n"
         "     *\n"
         "     * 默认开：改完 Pipeline 立刻生效，不必重启 App 把游戏带停。关掉即回到只重载界面，\n"
         "     * 排查热重载本身的问题时用\n"
         "     */\n"
-        '    @PrefKey(default = "true")\n'
-        '    val hotReloadEnabled: String = "true",\n',
+        "    @PrefKey(default = \"true\")\n"
+        "    val hotReloadEnabled: String = \"tru",
     ),
     (
-        KOTLIN + "settings/AppSettingsGateway.kt",
-        "    val screenSaverEnabled: StateFlow<Boolean>\n"
-        "    suspend fun setScreenSaverEnabled(enabled: Boolean)\n",
-        "    val screenSaverEnabled: StateFlow<Boolean>\n"
+        "app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsGateway.kt",
+        "    suspend fun setScreenSaver",
         "    suspend fun setScreenSaverEnabled(enabled: Boolean)\n"
+        "\n"
+        "    /** 「调试中，禁锁屏」；只在 USB 调试会话存在时真正持锁 */\n"
+        "    val debugKeepAwake: StateFlow<Boolean>\n"
+        "    suspend fun setDebugKeepAwake(enabled: Boolean)\n"
         "\n"
         "    /** 「重新加载项目」是否连带热重载 Resource；关掉只剩界面重载，改动要重启 App 才生效 */\n"
         "    val hotReloadEnabled: StateFlow<Boolean>\n"
-        "    suspend fun setHotReloadEnabled(enabled: Boolean)\n",
+        "    suspend fun setHotReload",
     ),
     (
-        KOTLIN + "settings/AppSettingsManager.kt",
-        "    override val screenSaverEnabled: StateFlow<Boolean> = _screenSaverEnabled.asStateFlow()\n",
+        "app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt",
+        "    override val screenSaverEnabled: StateFlow<Boolean> = _screenSaver",
         "    override val screenSaverEnabled: StateFlow<Boolean> = _screenSaverEnabled.asStateFlow()\n"
         "\n"
+        "    private val _debugKeepAwake = MutableStateFlow(defaults.debugKeepAwake.toBoolean())\n"
+        "    override val debugKeepAwake: StateFlow<Boolean> = _debugKeepAwake.asStateFlow()\n"
+        "\n"
         "    private val _hotReloadEnabled = MutableStateFlow(defaults.hotReloadEnabled.toBoolean())\n"
-        "    override val hotReloadEnabled: StateFlow<Boolean> = _hotReloadEnabled.asStateFlow()\n",
+        "    override val hotReloadEnabled: StateFlow<Boolean> = _hotReload",
     ),
     (
-        KOTLIN + "settings/AppSettingsManager.kt",
-        "                _screenSaverEnabled.value = s.screenSaverEnabled.toBoolean()\n",
+        "app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt",
         "                _screenSaverEnabled.value = s.screenSaverEnabled.toBoolean()\n"
-        "                _hotReloadEnabled.value = s.hotReloadEnabled.toBoolean()\n",
+        "                _",
+        "                _screenSaverEnabled.value = s.screenSaverEnabled.toBoolean()\n"
+        "                _debugKeepAwake.value = s.debugKeepAwake.toBoolean()\n"
+        "                _hotReloadEnabled.value = s.hotReloadEnabled.toBoolean()\n"
+        "                _",
     ),
     (
-        KOTLIN + "settings/AppSettingsManager.kt",
-        "    override suspend fun setScreenSaverEnabled(enabled: Boolean): Unit = with(AppSettingsSchema) {\n"
+        "app/src/main/java/com/aliothmoon/maafw/settings/AppSettingsManager.kt",
         "        context.dataStore.edit { it[screenSaverEnabled] = enabled.toString() }\n"
-        "    }\n",
-        "    override suspend fun setScreenSaverEnabled(enabled: Boolean): Unit = with(AppSettingsSchema) {\n"
+        "    }\n"
+        "\n"
+        "    override suspend fun set",
         "        context.dataStore.edit { it[screenSaverEnabled] = enabled.toString() }\n"
+        "    }\n"
+        "\n"
+        "    override suspend fun setDebugKeepAwake(enabled: Boolean): Unit = with(AppSettingsSchema) {\n"
+        "        context.dataStore.edit { it[debugKeepAwake] = enabled.toString() }\n"
         "    }\n"
         "\n"
         "    override suspend fun setHotReloadEnabled(enabled: Boolean): Unit = with(AppSettingsSchema) {\n"
         "        context.dataStore.edit { it[hotReloadEnabled] = enabled.toString() }\n"
-        "    }\n",
+        "    }\n"
+        "\n"
+        "    override suspend fun set",
     ),
     (
-        KOTLIN + "session/SessionContracts.kt",
-        "    val screenSaverEnabled: Boolean = false,\n",
+        "app/src/main/java/com/aliothmoon/maafw/session/SessionContracts.kt",
+        "    val screenSaverEnabled: Boolean = fals",
         "    val screenSaverEnabled: Boolean = false,\n"
+        "    /** 「调试中，禁锁屏」的持久开关；只在 USB 调试会话存在时真正持锁 */\n"
+        "    val debugKeepAwake: Boolean = false,\n"
+        "    /** 当前是否存在 USB 调试会话；决定「调试中，禁锁屏」能不能点 */\n"
+        "    val usbDebugSessionActive: Boolean = false,\n"
         "    /** 「重新加载项目」是否连带热重载 Resource；关掉只剩界面重载 */\n"
-        "    val hotReloadEnabled: Boolean = true,\n",
+        "    val hotReloadEnabled: Boolean = tru",
     ),
     (
-        KOTLIN + "session/SessionContracts.kt",
-        "    data class SetScreenSaverEnabled(val enabled: Boolean) : SessionIntent\n",
+        "app/src/main/java/com/aliothmoon/maafw/session/SessionContracts.kt",
         "    data class SetScreenSaverEnabled(val enabled: Boolean) : SessionIntent\n"
         "\n"
+        "    /** ",
+        "    data class SetScreenSaverEnabled(val enabled: Boolean) : SessionIntent\n"
+        "\n"
+        "    /** 调试中禁锁屏 + 推一次调试档；没有 USB 调试会话时不真正持锁 */\n"
+        "    data class SetDebugKeepAwake(val enabled: Boolean) : SessionIntent\n"
+        "\n"
         "    /** 「重新加载项目」是否连带热重载 Resource（保留 controller 与虚拟屏） */\n"
-        "    data class SetHotReloadEnabled(val enabled: Boolean) : SessionIntent\n",
+        "    data class SetHotReloadEnabled(val enabled: Boolean) : SessionIntent\n"
+        "\n"
+        "    /** ",
     ),
     (
         KOTLIN + "session/SessionViewModel.kt",
@@ -103,30 +126,33 @@ HOTRELOAD_PATCHES = (
         "                ::QuickSnapshot,",
     ),
     (
-        KOTLIN + "session/SessionViewModel.kt",
-        "            screenSaverEnabled = settings.screenSaverEnabled,\n",
+        "app/src/main/java/com/aliothmoon/maafw/session/SessionViewModel.kt",
+        "            screenSaverEnabled = settings.screenSaver",
         "            screenSaverEnabled = settings.screenSaverEnabled,\n"
-        "            hotReloadEnabled = settings.quick.hotReloadEnabled,\n",
+        "            debugKeepAwake = settings.debugKeepAwake,\n"
+        "            hotReloadEnabled = settings.quick.hotReload",
     ),
     (
-        KOTLIN + "session/SessionViewModel.kt",
-        "            is SessionIntent.SetScreenSaverEnabled ->\n"
-        "                appSettings.setScreenSaverEnabled(intent.enabled)\n",
-        "            is SessionIntent.SetScreenSaverEnabled ->\n"
+        "app/src/main/java/com/aliothmoon/maafw/session/SessionViewModel.kt",
         "                appSettings.setScreenSaverEnabled(intent.enabled)\n"
         "\n"
+        "            is SessionIntent.Set",
+        "                appSettings.setScreenSaverEnabled(intent.enabled)\n"
+        "\n"
+        "            is SessionIntent.SetDebugKeepAwake -> {\n"
+        "                appSettings.setDebugKeepAwake(intent.enabled)\n"
+        "                // UI 已按 USB 会话禁用；这里再兜一道，防外部直接发 Intent 把锁挂上\n"
+        "                if (intent.enabled && (usbLease.value != null || debugKeepAwake?.usbDebugConnected?.value == true)) {\n"
+        "                    debugKeepAwake?.arm(DebugKeepAwakeController.SOURCE_USB_DEBUG)\n"
+        "                } else {\n"
+        "                    debugKeepAwake?.disarm(DebugKeepAwakeController.SOURCE_USB_DEBUG)\n"
+        "                }\n"
+        "            }\n"
+        "\n"
         "            is SessionIntent.SetHotReloadEnabled ->\n"
-        "                appSettings.setHotReloadEnabled(intent.enabled)\n",
-    ),
-    (
-        KOTLIN + "session/SessionViewModel.kt",
-        "            SessionIntent.ReloadProject -> guardedInstall {\n"
-        "                projectRepository.reload()\n"
-        "            }",
-        "            SessionIntent.ReloadProject -> guardedInstall {\n"
-        "                projectRepository.reload()\n"
-        "                if (appSettings.hotReloadEnabled.value) hotReloadResource()\n"
-        "            }",
+        "                appSettings.setHotReloadEnabled(intent.enabled)\n"
+        "\n"
+        "            is SessionIntent.Set",
     ),
     (
         KOTLIN + "session/SessionViewModel.kt",
@@ -157,64 +183,23 @@ HOTRELOAD_PATCHES = (
         "        val HOT_RELOAD_TIMEOUT = 120.seconds\n",
     ),
     (
-        KOTLIN + "ui/tasks/TasksRunnerBar.kt",
-        "                GroupLabel(stringResource(R.string.quick_settings_title))\n",
-        "                SettingToggleRow(\n"
+        "app/src/main/java/com/aliothmoon/maafw/ui/tasks/TasksRunnerBar.kt",
+        "GroupLabel(stringResource(R.string.quick_settings_title)",
+        "SettingToggleRow(\n"
         "                    icon = Icons.Outlined.Refresh,\n"
         "                    label = stringResource(R.string.settings_hot_reload),\n"
         "                    checked = state.hotReloadEnabled,\n"
         "                    onCheckedChange = { onIntent(SessionIntent.SetHotReloadEnabled(it)) },\n"
         "                )\n"
         "\n"
-        "                GroupLabel(stringResource(R.string.quick_settings_title))\n",
-    ),
-    (
-        KOTLIN + "remote/RemoteServiceImpl.kt",
-        "    override fun isRunning(): Boolean = runner.isRunning()\n",
-        "    override fun isRunning(): Boolean = runner.isRunning()\n"
-        "\n"
-        "    /** 只换 Resource 与 Agent；controller 与虚拟屏保留，游戏不中断 */\n"
-        "    override fun hotReloadResource(): String = devDisplayMutation(\"display_busy\") {\n"
-        "        runner.hotReloadResource().orEmpty()\n"
-        "    }\n",
-    ),
-    (
-        KOTLIN + "remote/MaaRunner.kt",
-        '        val failed = prepare(lib, payload)\n'
-        '        return if (failed == null) null else "resource_or_agent_prepare_failed"\n'
-        "    }\n",
-        '        val failed = prepare(lib, payload)\n'
-        '        return if (failed == null) null else "resource_or_agent_prepare_failed"\n'
-        "    }\n"
-        "\n"
-        "    /**\n"
-        "     * 只换 Resource 与 Agent，保留 controller 与虚拟屏：游戏画面不会中断\n"
-        "     *\n"
-        "     * 拒绝条件与 [devPrepare] 同一套——没 prepare 过、正在跑、显示环境变了都直接返回原因，\n"
-        "     * 调用方据此退化成「重启 App」并在界面上说清楚为什么没做\n"
-        "     */\n"
-        "    fun hotReloadResource(): String? {\n"
-        '        val lib = MaaFrameworkLoader.library ?: return "framework_not_loaded"\n'
-        "        synchronized(lifecycleLock) {\n"
-        '            if (running) return "running"\n'
-        '            if (devMaintenance.isBusy()) return "maintenance_busy"\n'
-        "        }\n"
-        '        val payload = devLastPayload ?: return "display_not_previously_prepared"\n'
-        '        val ctrl = synchronized(lifecycleLock) { controller } ?: return "controller_missing"\n'
-        '        if (lib.MaaControllerConnected(ctrl).toInt() == 0) return "controller_disconnected"\n'
-        "        val display = if (payload.displayMode == DisplayMode.PRIMARY) PrimaryDisplayManager.DISPLAY_ID\n"
-        "            else VirtualDisplayManager.getDisplayId()\n"
-        "        if (display == DefaultDisplayConfig.DISPLAY_NONE || display != boundDisplayId) {\n"
-        '            return "display_environment_changed"\n'
-        "        }\n"
-        "        return runCatching {\n"
-        "            worker.submit(java.util.concurrent.Callable {\n"
-        "                // releaseResource 会连 tasker 与 agent 一起收掉，prepare 再从盘上重建\n"
-        "                synchronized(lifecycleLock) { releaseResource(lib) }\n"
-        "                prepare(lib, payload)?.detail\n"
-        "            }).get(HOT_RELOAD_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)\n"
-        '        }.getOrElse { "hot_reload_failed: ${it.message}" }\n'
-        "    }\n",
+        "                GroupLabel(stringResource(R.string.quick_settings_title))\n"
+        "                SettingToggleRow(\n"
+        "                    icon = Icons.Outlined.Lock,\n"
+        "                    label = stringResource(R.string.quick_setting_debug_keep_awake),\n"
+        "                    checked = state.debugKeepAwake,\n"
+        "                    onCheckedChange = { onIntent(SessionIntent.SetDebugKeepAwake(it)) },\n"
+        "                    enabled = state.usbDebugSessionActive,\n"
+        "                ",
     ),
     (
         KOTLIN + "remote/MaaRunner.kt",

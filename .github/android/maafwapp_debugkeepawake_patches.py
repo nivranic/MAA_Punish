@@ -2,20 +2,16 @@
 
 远程侧逐位写后读回，返回实际生效位；这台 ROM 会回滚 adb shell 写的 system 亮度，
 所以失败是预期分支，只在对应位上体现。屏保窗口盖出/撤掉时由同一个控制器持锁/放锁。
+
+与前序模块共用锚点区域的声明类改动（AIDL 88、CoreModule 的 import/DI、设置与
+Session 字段、AppSettingsManager、TasksRunnerBar、ScreenSaver 的 import、
+FakePrivilegedService 的 stub）已合并到对应模块的补丁条目；本文件保留
+RemoteServiceImpl 与其余独立位置的调试档实现。
 """
 
 KOTLIN = "app/src/main/java/com/aliothmoon/maafw/"
 
 DEBUG_KEEP_AWAKE_PATCHES = (
-    (
-        "app/src/main/aidl/com/aliothmoon/maafw/RemoteService.aidl",
-        "    String hotReloadResource() = 87;\n}",
-        "    String hotReloadResource() = 87;\n"
-        "\n"
-        "    /** 调试档：bit0=深色模式, bit1=关自动亮度, bit2=亮度最低, bit3=直驱供电（仅充电时尝试）；返回实际生效的位掩码 */\n"
-        "    int applyDeviceProfile(int flags) = 88;\n"
-        "}",
-    ),
     (
         KOTLIN + "remote/RemoteServiceImpl.kt",
         "import com.aliothmoon.maafw.constant.DefaultDisplayConfig\n"
@@ -168,83 +164,10 @@ DEBUG_KEEP_AWAKE_PATCHES = (
         "    }\n",
     ),
     (
-        KOTLIN + "settings/AppSettings.kt",
-        '    @PrefKey(default = "false")\n'
-        '    val screenSaverEnabled: String = "false",\n',
-        '    @PrefKey(default = "false")\n'
-        '    val screenSaverEnabled: String = "false",\n'
-        "\n"
-        "    /**\n"
-        "     * 「调试中，禁锁屏」：USB 调试会话存在时持一块亮屏锁并推一次调试档；\n"
-        "     * app 进程结束不还原任何系统设置\n"
-        "     */\n"
-        '    @PrefKey(default = "false")\n'
-        '    val debugKeepAwake: String = "false",\n',
-    ),
-    (
-        KOTLIN + "settings/AppSettingsGateway.kt",
-        "    val screenSaverEnabled: StateFlow<Boolean>\n"
-        "    suspend fun setScreenSaverEnabled(enabled: Boolean)\n",
-        "    val screenSaverEnabled: StateFlow<Boolean>\n"
-        "    suspend fun setScreenSaverEnabled(enabled: Boolean)\n"
-        "\n"
-        "    /** 「调试中，禁锁屏」；只在 USB 调试会话存在时真正持锁 */\n"
-        "    val debugKeepAwake: StateFlow<Boolean>\n"
-        "    suspend fun setDebugKeepAwake(enabled: Boolean)\n",
-    ),
-    (
-        KOTLIN + "settings/AppSettingsManager.kt",
-        "    private val _screenSaverEnabled = MutableStateFlow(defaults.screenSaverEnabled.toBoolean())\n"
-        "    override val screenSaverEnabled: StateFlow<Boolean> = _screenSaverEnabled.asStateFlow()\n",
-        "    private val _screenSaverEnabled = MutableStateFlow(defaults.screenSaverEnabled.toBoolean())\n"
-        "    override val screenSaverEnabled: StateFlow<Boolean> = _screenSaverEnabled.asStateFlow()\n"
-        "\n"
-        "    private val _debugKeepAwake = MutableStateFlow(defaults.debugKeepAwake.toBoolean())\n"
-        "    override val debugKeepAwake: StateFlow<Boolean> = _debugKeepAwake.asStateFlow()\n",
-    ),
-    (
-        KOTLIN + "settings/AppSettingsManager.kt",
-        "                _screenSaverEnabled.value = s.screenSaverEnabled.toBoolean()\n",
-        "                _screenSaverEnabled.value = s.screenSaverEnabled.toBoolean()\n"
-        "                _debugKeepAwake.value = s.debugKeepAwake.toBoolean()\n",
-    ),
-    (
         KOTLIN + "settings/AppSettingsManager.kt",
         "                    screenSaverEnabled to AppSettings::screenSaverEnabled,\n",
         "                    screenSaverEnabled to AppSettings::screenSaverEnabled,\n"
         "                    debugKeepAwake to AppSettings::debugKeepAwake,\n",
-    ),
-    (
-        KOTLIN + "settings/AppSettingsManager.kt",
-        "    override suspend fun setScreenSaverEnabled(enabled: Boolean): Unit = with(AppSettingsSchema) {\n"
-        "        context.dataStore.edit { it[screenSaverEnabled] = enabled.toString() }\n"
-        "    }\n",
-        "    override suspend fun setScreenSaverEnabled(enabled: Boolean): Unit = with(AppSettingsSchema) {\n"
-        "        context.dataStore.edit { it[screenSaverEnabled] = enabled.toString() }\n"
-        "    }\n"
-        "\n"
-        "    override suspend fun setDebugKeepAwake(enabled: Boolean): Unit = with(AppSettingsSchema) {\n"
-        "        context.dataStore.edit { it[debugKeepAwake] = enabled.toString() }\n"
-        "    }\n",
-    ),
-    (
-        KOTLIN + "session/SessionContracts.kt",
-        "    val overlayControlMode: OverlayControlMode = OverlayControlMode.FLOAT_BALL,\n"
-        "    val screenSaverEnabled: Boolean = false,\n",
-        "    val overlayControlMode: OverlayControlMode = OverlayControlMode.FLOAT_BALL,\n"
-        "    val screenSaverEnabled: Boolean = false,\n"
-        "    /** 「调试中，禁锁屏」的持久开关；只在 USB 调试会话存在时真正持锁 */\n"
-        "    val debugKeepAwake: Boolean = false,\n"
-        "    /** 当前是否存在 USB 调试会话；决定「调试中，禁锁屏」能不能点 */\n"
-        "    val usbDebugSessionActive: Boolean = false,\n",
-    ),
-    (
-        KOTLIN + "session/SessionContracts.kt",
-        "    data class SetScreenSaverEnabled(val enabled: Boolean) : SessionIntent\n",
-        "    data class SetScreenSaverEnabled(val enabled: Boolean) : SessionIntent\n"
-        "\n"
-        "    /** 调试中禁锁屏 + 推一次调试档；没有 USB 调试会话时不真正持锁 */\n"
-        "    data class SetDebugKeepAwake(val enabled: Boolean) : SessionIntent\n",
     ),
     (
         KOTLIN + "session/SessionViewModel.kt",
@@ -303,15 +226,6 @@ DEBUG_KEEP_AWAKE_PATCHES = (
     ),
     (
         KOTLIN + "session/SessionViewModel.kt",
-        "        .combine(piInstall.state) { base, install -> base.copy(piInstallState = install) }\n",
-        "        .combine(piInstall.state) { base, install -> base.copy(piInstallState = install) }\n"
-        "        .combine(usbLease) { base, lease -> base.copy(usbDebugSessionActive = lease != null) }\n"
-        "        .combine(debugKeepAwake?.usbDebugConnected ?: MutableStateFlow(false)) { base, usb ->\n"
-        "            base.copy(usbDebugSessionActive = base.usbDebugSessionActive || usb)\n"
-        "        }\n",
-    ),
-    (
-        KOTLIN + "session/SessionViewModel.kt",
         "                }\n"
         "        }\n"
         "    }\n"
@@ -342,55 +256,12 @@ DEBUG_KEEP_AWAKE_PATCHES = (
         "    fun onIntent(intent: SessionIntent) {\n",
     ),
     (
-        KOTLIN + "session/SessionViewModel.kt",
-        "            is SessionIntent.SetScreenSaverEnabled ->\n"
-        "                appSettings.setScreenSaverEnabled(intent.enabled)\n"
-        "\n"
-        "            is SessionIntent.SetHotReloadEnabled ->\n",
-        "            is SessionIntent.SetScreenSaverEnabled ->\n"
-        "                appSettings.setScreenSaverEnabled(intent.enabled)\n"
-        "\n"
-        "            is SessionIntent.SetDebugKeepAwake -> {\n"
-        "                appSettings.setDebugKeepAwake(intent.enabled)\n"
-        "                // UI 已按 USB 会话禁用；这里再兜一道，防外部直接发 Intent 把锁挂上\n"
-        "                if (intent.enabled && (usbLease.value != null || debugKeepAwake?.usbDebugConnected?.value == true)) {\n"
-        "                    debugKeepAwake?.arm(DebugKeepAwakeController.SOURCE_USB_DEBUG)\n"
-        "                } else {\n"
-        "                    debugKeepAwake?.disarm(DebugKeepAwakeController.SOURCE_USB_DEBUG)\n"
-        "                }\n"
-        "            }\n"
-        "\n"
-        "            is SessionIntent.SetHotReloadEnabled ->\n",
-    ),
-    (
-        KOTLIN + "session/SessionViewModel.kt",
-        "            screenSaverEnabled = settings.screenSaverEnabled,\n"
-        "            hotReloadEnabled = settings.quick.hotReloadEnabled,\n",
-        "            screenSaverEnabled = settings.screenSaverEnabled,\n"
-        "            debugKeepAwake = settings.debugKeepAwake,\n"
-        "            hotReloadEnabled = settings.quick.hotReloadEnabled,\n",
-    ),
-    (
         KOTLIN + "ui/tasks/TasksRunnerBar.kt",
         "import androidx.compose.material.icons.outlined.Layers\n"
         "import androidx.compose.material.icons.outlined.MoreVert\n",
         "import androidx.compose.material.icons.outlined.Layers\n"
         "import androidx.compose.material.icons.outlined.Lock\n"
         "import androidx.compose.material.icons.outlined.MoreVert\n",
-    ),
-    (
-        KOTLIN + "ui/tasks/TasksRunnerBar.kt",
-        "                GroupLabel(stringResource(R.string.quick_settings_title))\n"
-        "                if (state.runMode == RunMode.BACKGROUND) {\n",
-        "                GroupLabel(stringResource(R.string.quick_settings_title))\n"
-        "                SettingToggleRow(\n"
-        "                    icon = Icons.Outlined.Lock,\n"
-        "                    label = stringResource(R.string.quick_setting_debug_keep_awake),\n"
-        "                    checked = state.debugKeepAwake,\n"
-        "                    onCheckedChange = { onIntent(SessionIntent.SetDebugKeepAwake(it)) },\n"
-        "                    enabled = state.usbDebugSessionActive,\n"
-        "                )\n"
-        "                if (state.runMode == RunMode.BACKGROUND) {\n",
     ),
     (
         KOTLIN + "ui/tasks/TasksRunnerBar.kt",
@@ -469,16 +340,6 @@ DEBUG_KEEP_AWAKE_PATCHES = (
     ),
     (
         KOTLIN + "overlay/screensaver/ScreenSaverOverlayManager.kt",
-        "import android.os.Build\n"
-        "import android.provider.Settings\n"
-        "import com.aliothmoon.maafw.devsession.DevSessionCoordinator\n",
-        "import android.os.Build\n"
-        "import android.provider.Settings\n"
-        "import com.aliothmoon.maafw.device.DebugKeepAwakeController\n"
-        "import com.aliothmoon.maafw.devsession.DevSessionCoordinator\n",
-    ),
-    (
-        KOTLIN + "overlay/screensaver/ScreenSaverOverlayManager.kt",
         "    private val focusDispatcher: FocusDispatcher,\n"
         "    private val appSettings: AppSettingsGateway,\n"
         ") {\n",
@@ -520,21 +381,6 @@ DEBUG_KEEP_AWAKE_PATCHES = (
         "        )\n",
     ),
     (
-        KOTLIN + "di/CoreModule.kt",
-        "import com.aliothmoon.maafw.settings.search.SettingSearchNavigator\n"
-        "import com.aliothmoon.maafw.devsession.DevSessionCoordinator\n",
-        "import com.aliothmoon.maafw.settings.search.SettingSearchNavigator\n"
-        "import com.aliothmoon.maafw.device.DebugKeepAwakeController\n"
-        "import com.aliothmoon.maafw.devsession.DevSessionCoordinator\n",
-    ),
-    (
-        KOTLIN + "di/CoreModule.kt",
-        "    single { DevSessionCoordinator(get(named<AppCoroutineScope>())) }\n",
-        "    single { DevSessionCoordinator(get(named<AppCoroutineScope>())) }\n"
-        "    // 屏保与快捷面板共用同一份来源计数；调试档每个进程只推一次\n"
-        "    single { DebugKeepAwakeController(androidContext(), get(), get(named<AppCoroutineScope>())) }\n",
-    ),
-    (
         "app/src/main/res/values/strings.xml",
         '    <string name="quick_settings_title">自动设置</string>\n',
         '    <string name="quick_settings_title">自动设置</string>\n'
@@ -570,19 +416,6 @@ DEBUG_KEEP_AWAKE_PATCHES = (
         "    override suspend fun setDebugKeepAwake(enabled: Boolean) {\n"
         "        debugKeepAwake.value = enabled\n"
         "    }\n",
-    ),
-    (
-        "app/src/test/java/com/aliothmoon/maafw/privileged/FakePrivilegedService.kt",
-        "    override fun asBinder(): IBinder? = null\n"
-        '    override fun devReload(requestJson: String?): String = """{"operation_id":"","phase":"rejected","reason":"maintenance_not_supported_by_fake"}"""\n',
-        "    override fun asBinder(): IBinder? = null\n"
-        '    override fun devReload(requestJson: String?): String = """{"operation_id":"","phase":"rejected","reason":"maintenance_not_supported_by_fake"}"""\n'
-        '    override fun hotReloadResource(): String = ""\n'
-        "\n"
-        "    /** 调试档请求；默认原样回报生效位，测试可覆写 */\n"
-        "    var deviceProfileResult: (Int) -> Int = { it }\n"
-        "\n"
-        "    override fun applyDeviceProfile(flags: Int): Int = deviceProfileResult(flags)\n",
     ),
 )
 

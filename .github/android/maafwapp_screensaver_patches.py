@@ -2,15 +2,25 @@
 
 Anchors target MaaFwApp bc55dac. Runtime source remains in the fixed upstream
 checkout; the reusable policy and JVM regressions are tracked overlays.
+
+The ScreenSaverOverlayManager import anchor is shared with the debug module and
+carries both imports in one entry; extend that entry instead of appending a
+second patch on the same line.
 """
 
 KOTLIN = "app/src/main/java/com/aliothmoon/maafw/"
 
 PATCHES = (
     (
-        KOTLIN + "overlay/screensaver/ScreenSaverOverlayManager.kt",
-        "import android.os.Build\n",
-        "import android.os.Build\nimport android.provider.Settings\nimport com.aliothmoon.maafw.devsession.DevSessionCoordinator\nimport com.aliothmoon.maafw.devsession.ScreenSaverOwner\nimport com.aliothmoon.maafw.devsession.ScreenSaverOwnership\nimport com.aliothmoon.maafw.service.RunForegroundService\n",
+        "app/src/main/java/com/aliothmoon/maafw/overlay/screensaver/ScreenSaverOverlayManager.kt",
+        "import android.os.Build",
+        "import android.os.Build\n"
+        "import android.provider.Settings\n"
+        "import com.aliothmoon.maafw.device.DebugKeepAwakeController\n"
+        "import com.aliothmoon.maafw.devsession.DevSessionCoordinator\n"
+        "import com.aliothmoon.maafw.devsession.ScreenSaverOwner\n"
+        "import com.aliothmoon.maafw.devsession.ScreenSaverOwnership\n"
+        "import com.aliothmoon.maafw.service.RunForegroundService",
     ),
     (
         KOTLIN + "overlay/screensaver/ScreenSaverOverlayManager.kt",

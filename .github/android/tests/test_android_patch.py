@@ -1,10 +1,9 @@
-"""验证补丁在固定版本 MaaFwApp 上的安全应用与 CI 版本契约；实际 Kotlin 行为由上游 JVM 测试运行。"""
+"""验证补丁安全失败、幂等与 CI 版本契约；实际 Kotlin 行为由上游 JVM 测试运行。"""
 
 from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
-import shutil
 import sys
 import tempfile
 import unittest
@@ -18,38 +17,31 @@ spec = importlib.util.spec_from_file_location("mine_apk_version", ROOT / "tools/
 version_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(version_module)
 
-PINNED_MAAFWAPP = ROOT / "build-android" / "MaaFwApp"
-
 
 class PatchSafetyTest(unittest.TestCase):
-    """补丁集里有按顺序链式扩展的条目（新补丁锚在上一条刚插入的文本上），
-    所以不能再用「把各锚点拼成合成桩并二次应用」来验证幂等。真正要守住的是：
-    对固定版本源码一次应用成功；锚点漂移、覆盖冲突这类不安全情况必须在落盘前
-    失败，整棵树保持原样。
-    """
-
     def setUp(self):
-        if not (PINNED_MAAFWAPP / "app").is_dir():
-            self.skipTest("固定版本 MaaFwApp 源码未检出（build-android/MaaFwApp）")
         temporary_root = ROOT / "build-debug" / "android-patch-tests"
         temporary_root.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(dir=temporary_root)
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name) / "MaaFwApp"
-        shutil.copytree(
-            PINNED_MAAFWAPP,
-            self.root,
-            ignore=shutil.ignore_patterns(
-                ".git", ".gitmodules", ".maa-cache", ".maafw", "build", ".gradle"
-            ),
-        )
+        self.root = Path(self.temp.name)
+        contents: dict[str, list[str]] = {}
+        for path, old, _ in PATCHES:
+            contents.setdefault(path, []).append(old)
+        for path, blocks in contents.items():
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("\n\n".join(blocks), encoding="utf-8")
 
     def snapshot(self):
         return {str(path.relative_to(self.root)): path.read_bytes() for path in self.root.rglob("*") if path.is_file()}
 
-    def test_applies_to_pinned_source_and_installs_tracked_kotlin_tests(self):
+    def test_apply_is_idempotent_and_installs_tracked_kotlin_tests(self):
         self.assertGreater(apply_patches(self.root), 0)
-        tests = [source for source in OVERLAYS.rglob("*Test.kt") if source.is_file()]
+        after = self.snapshot()
+        self.assertEqual(0, apply_patches(self.root))
+        self.assertEqual(after, self.snapshot())
+        tests = list(OVERLAYS.rglob("*Test.kt"))
         self.assertGreaterEqual(len(tests), 2)
         for source in tests:
             actual = (self.root / source.relative_to(OVERLAYS)).read_bytes()
@@ -59,41 +51,17 @@ class PatchSafetyTest(unittest.TestCase):
             self.assertFalse(actual.startswith(b"\xef\xbb\xbf"))
             self.assertTrue(actual.endswith(b"\n"))
 
-    def test_reapplying_never_writes_a_partial_patch(self):
-        self.assertGreater(apply_patches(self.root), 0)
-        before = self.snapshot()
-        try:
-            changed = apply_patches(self.root)
-        except ValueError:
-            self.assertEqual(before, self.snapshot())
-        else:
-            self.assertEqual(0, changed)
-            self.assertEqual(before, self.snapshot())
-
     def test_late_anchor_drift_does_not_modify_earlier_files(self):
-        target = None
-        for path, old, _ in reversed(PATCHES):
-            candidate = self.root / path
-            if not candidate.is_file():
-                continue
-            text = candidate.read_text(encoding="utf-8")
-            if text.count(old) == 1:
-                candidate.write_text(text.replace(old, "upstream drift"), encoding="utf-8")
-                target = candidate
-                break
-        self.assertIsNotNone(target, "没有可用于漂移测试的晚段补丁锚点")
+        path, old, _ = PATCHES[-1]
+        target = self.root / path
+        target.write_text(target.read_text(encoding="utf-8").replace(old, "upstream drift"), encoding="utf-8")
         before = self.snapshot()
         with self.assertRaisesRegex(ValueError, "无法安全补丁"):
             apply_patches(self.root)
         self.assertEqual(before, self.snapshot())
 
     def test_overlay_conflict_does_not_apply_partial_patch(self):
-        patched_paths = {path for path, _, _ in PATCHES}
-        source = next(
-            path
-            for path in sorted(OVERLAYS.rglob("*"))
-            if path.is_file() and path.relative_to(OVERLAYS).as_posix() not in patched_paths
-        )
+        source = next(path for path in OVERLAYS.rglob("*.kt") if path.is_file())
         target = self.root / source.relative_to(OVERLAYS)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("unexpected upstream file", encoding="utf-8")
@@ -101,9 +69,6 @@ class PatchSafetyTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "已有不同内容"):
             apply_patches(self.root)
         self.assertEqual(before, self.snapshot())
-
-class AnchorSafetyTest(unittest.TestCase):
-    """纯函数契约，不依赖固定版本源码是否检出。"""
 
     def test_duplicate_and_mixed_anchors_are_rejected(self):
         for _, old, new in PATCHES:
