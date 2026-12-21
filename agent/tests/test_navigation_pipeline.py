@@ -403,9 +403,12 @@ def test_mapping_gates_only_map_settlement_and_drops_the_currency_retry():
         "[JumpBack]继续挑战",
         "[JumpBack]载入中",
         "[JumpBack]通用处理-未下载弹窗-角色皮肤没下载-检测层",
+        # 2026-12-22：物品详情页也带「点击空白处关闭」提示，必须先认标题点 X；空白处关闭节点
+        # （2026-12-21 补的 [640,620] 靶点）排在它后面，不能再抢在 X 之前把点击吃掉。
+        "[JumpBack]意外点击_物品详情",
+        "[JumpBack]关闭空白处提示弹窗",
         "[JumpBack]点击空白处关闭",
         "[JumpBack]作战开始",
-        "[JumpBack]意外点击_物品详情",
         # 战败后游戏回到入口页，而上面这些项没有一个能回到入口页；补一次重开。
         # 它是 jump-back，点完入口页后下一跳从表头重来，编成页的「作战开始」就能接上。
         "[JumpBack]历战映射_重新开始",
@@ -776,3 +779,34 @@ def test_stamina_topup_guard_requires_a_serum_reading_below_one_battle():
         assert above.fullmatch(text), text
     # 一场 拟战 的血清成本是 30，所以门槛必须正好落在 30 上，而不是 29 或 31。
     assert below.fullmatch("30/240") is None
+
+def test_startup_item_detail_and_signin_page_are_closed_before_the_blank_tap():
+    """2026-12-22 真机：签到活动页也带「点击空白处关闭」提示，空白处节点 [640,620] 点中签到卡片后
+    弹出同样带提示的「物品详情」页，旧流程每 5 秒点一次 [640,620] 空转。物品详情必须先认标题点 X；
+    签到活动页要先点「主界面」回大厅。HighRankMapping 里已有的 X 关闭节点同样要排在空白处节点前。"""
+    startup = jsonc.loads((PIPELINE / "Start_up.jsonc").read_text(encoding="utf-8"))
+    entry = startup["启动"]["next"]
+    blank = entry.index("[JumpBack]关闭空白处提示弹窗")
+    assert entry.index("[JumpBack]关闭物品详情弹窗") < blank
+    assert entry.index("[JumpBack]关闭签到活动页") < blank
+    check = startup["检查主界面"]["next"]
+    assert check.index("[JumpBack]关闭物品详情弹窗") < check.index("[JumpBack]关闭空白处提示弹窗")
+
+    detail = startup["关闭物品详情弹窗"]
+    assert detail["recognition"]["type"] == "OCR"
+    assert detail["recognition"]["param"]["expected"] == ["^物品详情$", "^物品詳情$"]
+    x, y = detail["action"]["param"]["target"]
+    assert 1180 <= x < 1225 and 51 <= y < 96  # 同一帧右上角 X @[1173,45,55,39]
+
+    signin = startup["关闭签到活动页"]
+    assert signin["recognition"]["type"] == "And"
+    assert signin["recognition"]["param"]["all_of"] == ["返回主菜单_文字", "点击空白处_文字"]
+    assert signin["action"]["param"]["custom_action"] == "ClickAnchor"
+    assert signin["action"]["param"]["custom_action_param"] == {"position": "right"}
+
+    mapping = jsonc.loads((PIPELINE / "HighRankMapping.jsonc").read_text(encoding="utf-8"))
+    for node in ("日常断点_历战映射", "开始挑战"):
+        nexts = mapping[node]["next"]
+        assert nexts.index("[JumpBack]意外点击_物品详情") < nexts.index("[JumpBack]关闭空白处提示弹窗")
+    battle_start = mapping["历战映射_作战开始"]["next"]
+    assert battle_start.index("[JumpBack]意外点击_物品详情") < battle_start.index("[JumpBack]点击空白处关闭")
