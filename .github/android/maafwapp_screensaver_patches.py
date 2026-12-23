@@ -1,6 +1,6 @@
 """Shared screen-saver ownership and USB-only idle foreground lifetime.
 
-Anchors target MaaFwApp bc55dac. Runtime source remains in the fixed upstream
+Anchors target MaaFwApp 66ba63e. Runtime source remains in the fixed upstream
 checkout; the reusable policy and JVM regressions are tracked overlays.
 
 The ScreenSaverOverlayManager import anchor is shared with the debug module and
@@ -420,3 +420,7 @@ PATCHES = (
         'android:value="Keeps the app process alive during MaaFramework runs or an explicitly started USB development session"',
     ),
 )
+
+from maafwapp_upgrade_patches import SCREEN_DROPPED_OLD, SCREEN_UPGRADE_PATCHES, without_old
+
+PATCHES = without_old(PATCHES, SCREEN_DROPPED_OLD) + SCREEN_UPGRADE_PATCHES

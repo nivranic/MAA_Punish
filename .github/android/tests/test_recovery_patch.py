@@ -12,7 +12,7 @@ from patch_maafwapp import patched_text
 
 class RecoveryPatchTest(unittest.TestCase):
     def compose(self, filename, extension="kt"):
-        source = (Path(__file__).parent / ("fixtures/" + filename + ".bc55dac." + extension)).read_text(encoding="utf-8")
+        source = (Path(__file__).parent / ("fixtures/" + filename + ".66ba63e." + extension)).read_text(encoding="utf-8")
         patches = [(path, old, new) for path, old, new in PATCHES if path.endswith("/" + filename + "." + extension)]
         self.assertTrue(patches)
         for path, old, new in patches:

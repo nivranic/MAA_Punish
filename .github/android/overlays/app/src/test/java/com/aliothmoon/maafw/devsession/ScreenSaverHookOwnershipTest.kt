@@ -13,6 +13,7 @@ import com.aliothmoon.maafw.runner.RunPlan
 import com.aliothmoon.maafw.runner.RunScreenSaver
 import com.aliothmoon.maafw.runner.RunTrigger
 import com.aliothmoon.maafw.runner.ScreenSaverHook
+import com.aliothmoon.maafw.runner.ScreenSaverShow
 import com.aliothmoon.maafw.settings.FakeAppSettingsGateway
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -35,9 +36,15 @@ class ScreenSaverHookOwnershipTest {
         val requested = mutableListOf<String>()
         val released = mutableListOf<String>()
         val saver = object : RunScreenSaver {
-            override suspend fun show(executionId: String): Boolean {
+            override suspend fun show(): ScreenSaverShow = error("unkeyed hook call must not reach the overlay manager")
+            override suspend fun hide() = error("unkeyed hook call must not reach the overlay manager")
+            override suspend fun show(executionId: String): ScreenSaverShow {
                 requested += executionId
-                return ownership.acquire(ScreenSaverOwner.Run(executionId))
+                return if (ownership.acquire(ScreenSaverOwner.Run(executionId))) {
+                    ScreenSaverShow.SHOWN
+                } else {
+                    ScreenSaverShow.FAILED
+                }
             }
             override suspend fun hide(executionId: String) {
                 released += executionId

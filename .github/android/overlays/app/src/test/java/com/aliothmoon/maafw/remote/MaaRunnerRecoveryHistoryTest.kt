@@ -188,7 +188,7 @@ class MaaRunnerRecoveryHistoryTest {
         runPlan()
         assertEquals(2, posts)
         assertEquals(listOf(false to false, false to false), taskResults)
-        assertEquals(listOf("PostTask 被拒绝", "PostTask 被拒绝"), taskMessages)
+        assertEquals(listOf("PostTask rejected", "PostTask rejected"), taskMessages)
         verify(exactly = 0) { lib.MaaTaskerWait(any(), any()) }
         verify(exactly = 0) { lib.MaaTaskerGetTaskDetail(any(), any(), any(), any(), any(), any()) }
     }
@@ -203,7 +203,8 @@ class MaaRunnerRecoveryHistoryTest {
     }
 
     @Test fun `user stop remains cancellation and cannot open the dispatch gate`() {
-        every { lib.MaaTaskerWait(tasker, any()) } answers { runner.stop(); MaaStatus.INVALID }
+        // v6.0.0 reports a stopped task as Cancelled instead of the old Invalid.
+        every { lib.MaaTaskerWait(tasker, any()) } answers { runner.stop(); MaaStatus.CANCELLED }
         runPlan()
         assertEquals(1, posts)
         assertEquals(listOf(false to true), taskResults)

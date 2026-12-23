@@ -1,7 +1,7 @@
-"""固定 bc55dac MaaFwApp 的精确文本锚点；升级上游时需重新审查与运行真实 Kotlin 测试。
+"""固定 66ba63e MaaFwApp 的精确文本锚点；升级上游时需重新审查与运行真实 Kotlin 测试。
 
 锚点规则：每条补丁只锚上游原文，同一位置只允许一条补丁；多个功能要往同一处插内容时
-合并成一条（如 AIDL 的 86/87/88、RemoteServiceImpl 的 devReload/hotReloadResource、
+合并成一条（如 AIDL 的 94/95/96、RemoteServiceImpl 的 devReload/hotReloadResource、
 设置链路的 hotReloadEnabled/debugKeepAwake），不让后一条补丁锚在前一条插入的文本上。
 """
 
@@ -686,3 +686,7 @@ _PATCH_GH_PROXY = (
 )
 PATCHES = PATCHES + _PATCH_GH_PROXY
 PATCHES += DEBUG_KEEP_AWAKE_PATCHES
+
+from maafwapp_upgrade_patches import MAIN_DROPPED_OLD, MAIN_UPGRADE_PATCHES, without_old
+
+PATCHES = without_old(PATCHES, MAIN_DROPPED_OLD) + MAIN_UPGRADE_PATCHES

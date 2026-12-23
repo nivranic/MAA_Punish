@@ -11,7 +11,7 @@ from patch_maafwapp import patched_text
 
 class EvidencePatchTest(unittest.TestCase):
     def compose(self, name):
-        content = (Path(__file__).parent / f"fixtures/{name}.bc55dac.kt").read_text(encoding="utf-8")
+        content = (Path(__file__).parent / f"fixtures/{name}.66ba63e.kt").read_text(encoding="utf-8")
         patches = [(p, old, new) for p, old, new in PATCHES if p.endswith(f"/{name}.kt")]
         for path, old, new in patches:
             content = patched_text(content, path, old, new)

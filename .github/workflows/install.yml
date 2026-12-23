@@ -369,9 +369,9 @@ jobs:
     outputs:
       variant: ${{ steps.signing.outputs.variant }}
     env:
-      # Aliothmoon/MaaFwApp main @ 2026-10-16; fork patches require this verified baseline.
-      MAAFWAPP_REF: bc55dac4c8231ab73e7ee42bd38c43e322838b14
-      MAAFRAMEWORK_TAG: v5.14.2
+      # Aliothmoon/MaaFwApp main @ 2026-12-16; fork patches require this verified baseline.
+      MAAFWAPP_REF: 66ba63ed6f7beb5bfaa712737f8a30715388c227
+      MAAFRAMEWORK_TAG: v6.0.0
       PI_PROFILE: ${{ github.workspace }}/.github/android/pi-profile.yaml
       # Only this fork's mine builds use the coexisting package; official tags retain their identity.
       MAA_PUNISH_APP_ID: ${{ github.repository == 'nivranic/MAA_Punish' && github.ref == 'refs/heads/mine' && 'punish.iqoo16' || 'punish' }}

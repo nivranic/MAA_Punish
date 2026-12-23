@@ -13,7 +13,7 @@ from patch_maafwapp import patched_text
 
 class PurchaseMaintenancePatchTest(unittest.TestCase):
     def compose(self, name):
-        source = (Path(__file__).parent / f"fixtures/{name}.bc55dac.kt").read_text(encoding="utf-8")
+        source = (Path(__file__).parent / f"fixtures/{name}.66ba63e.kt").read_text(encoding="utf-8")
         patches = [p for p in PATCHES if p[0].endswith(f"/{name}.kt")]
         for path, old, new in patches:
             source = patched_text(source, path, old, new)

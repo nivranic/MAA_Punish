@@ -109,7 +109,7 @@ RECOVERY_PATCHES = (
         "    fun MaaTaskerWait(tasker: Pointer?, id: Long): Int\n",
         """    fun MaaTaskerWait(tasker: Pointer?, id: Long): Int
 
-    // v5.14.2: MaaSize is uint64_t, including armeabi-v7a; MaaBool is uint8_t.
+    // v6.0.0: MaaSize is uint64_t, including armeabi-v7a; MaaBool is uint8_t.
     fun MaaTaskerGetTaskDetail(
         tasker: Pointer?, taskId: Long, entry: Pointer?, nodeIdList: Pointer?,
         nodeIdListSize: LongByReference, status: IntByReference,
@@ -270,3 +270,7 @@ RECOVERY_PATCHES = (
         "            notify { onFinished(outcome, reason) }\n            if (recoveryCleanup?.interrupted == true) Thread.currentThread().interrupt()\n",
     ),
 )
+
+from maafwapp_upgrade_patches import RECOVERY_DROPPED_OLD, RECOVERY_UPGRADE_PATCHES, without_old
+
+RECOVERY_PATCHES = without_old(RECOVERY_PATCHES, RECOVERY_DROPPED_OLD) + RECOVERY_UPGRADE_PATCHES

@@ -38,7 +38,11 @@ fun RunPlan.runtimePayload(
     agents = agents.map { AgentPayload(it.childExec, it.childArgs) },
     apkPath = apkPath,
     nativeLibraryDir = nativeLibraryDir,
-    piEnv = DevAuditEnvironment.forLease(piEnv, auditLease),
+    // 便携式布局下 PI_USER_DATA_DIR 即 agent 工作目录（PI 解包根）；plan 未显式指定时在此补齐
+    piEnv = DevAuditEnvironment.forLease(
+        if (agents.isEmpty()) piEnv else mapOf(PiAgentEnv.USER_DATA_DIR_KEY to piRoot.absolutePath) + piEnv,
+        auditLease,
+    ),
 )
 
 /** Cached rollback payloads must use today's lease, never the old process's mode. */

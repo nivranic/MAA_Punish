@@ -27,7 +27,7 @@ object TaskRecoveryHistory {
     }
 
     /**
-     * Signatures and widths follow MaaFramework v5.14.2 MaaDef.h / Instance/MaaTasker.h.
+     * Signatures and widths follow MaaFramework v6.0.0 MaaDef.h / Instance/MaaTasker.h.
      * MaaSize is uint64_t on BOTH Android ABIs; node IDs occupy eight bytes each.
      * The logical deadline cannot cancel a synchronous native call.
      */

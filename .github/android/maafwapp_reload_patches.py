@@ -1,6 +1,6 @@
-"""Safe source reload additions for the fixed MaaFwApp bc55dac baseline.
+"""Safe source reload additions for the fixed MaaFwApp 66ba63e baseline.
 
-这里也承载与其他模块共用锚点区域的合并补丁：AIDL 方法声明（含 86/87/88）、
+这里也承载与其他模块共用锚点区域的合并补丁：AIDL 方法声明（含 94/95/96）、
 RemoteServiceImpl 的 devReload/hotReloadResource、MaaRunner 的热重载实现、
 SessionViewModel 的重载分支、FakePrivilegedService 的 AIDL stub。新增功能不要
 再往这些位置叠加补丁，直接改对应条目。
@@ -237,17 +237,17 @@ RELOAD_PATCHES = (
         "    boolean setPackageNetworkingEnabled(String packageName, boolean enabled) = 84;\n"
         "\n"
         "    /** Fixed private maintenance protocol; never executes tasks or destroys the display. */\n"
-        "    String devReload(String requestJson) = 86;\n"
+        "    String devReload(String requestJson) = 94;\n"
         "\n"
         "    /**\n"
         "     * 只重载 Resource 与 Agent，保留 controller 与虚拟屏：游戏画面不会中断\n"
         "     *\n"
         "     * 返回空串表示已完成；否则是没做的原因（没 prepare 过、正在跑、显示环境变了）\n"
         "     */\n"
-        "    String hotReloadResource() = 87;\n"
+        "    String hotReloadResource() = 95;\n"
         "\n"
         "    /** 调试档：bit0=深色模式, bit1=关自动亮度, bit2=亮度最低, bit3=直驱供电（仅充电时尝试）；返回实际生效的位掩码 */\n"
-        "    int applyDeviceProfile(int flags) = 88;\n",
+        "    int applyDeviceProfile(int flags) = 96;\n",
     ),
     (
         "app/src/main/java/com/aliothmoon/maafw/remote/MaaRunner.kt",
@@ -1528,7 +1528,7 @@ RELOAD_PATCHES += (
         '''        val engaged = ArrayDeque<Release>()
         var devDispatchContext: RunContext? = null
         try {
-            if (!awaitDevDeferredSettlement()) return RunLaunchResult.Blocked(uiTextOf(R.string.msg_launch_in_progress))
+            if (!awaitDevDeferredSettlement()) return RunLaunchResult.Blocked(uiTextOf(R.string.msg_launch_in_progress), BlockSource.Busy)
 ''',
     ),
     (
@@ -1794,3 +1794,7 @@ RELOAD_PATCHES += (
      "        private fun emit(event: RunnerEvent) {",
      "        private fun emit(event: RunnerEvent) {\n            if (!ownsAuditRun()) return"),
 )
+
+from maafwapp_upgrade_patches import RELOAD_DROPPED_OLD, RELOAD_UPGRADE_PATCHES, without_old
+
+RELOAD_PATCHES = without_old(RELOAD_PATCHES, RELOAD_DROPPED_OLD) + RELOAD_UPGRADE_PATCHES

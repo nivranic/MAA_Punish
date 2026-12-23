@@ -38,13 +38,15 @@ class ReloadPatchTest(unittest.TestCase):
         aidl = [(old, new) for path, old, new in RELOAD_PATCHES if path.endswith("RemoteService.aidl")]
         self.assertEqual(1, len(aidl))
         old, new = aidl[0]
-        self.assertIn("String devReload(String requestJson) = 86;", new)
+        self.assertIn("String devReload(String requestJson) = 94;", new)
+        self.assertIn("String hotReloadResource() = 95;", new)
+        self.assertIn("int applyDeviceProfile(int flags) = 96;", new)
         self.assertIn(old.removesuffix("\n}"), new)
 
     def test_repository_scope_closing_is_not_mistaken_for_already_applied(self):
         # The exact fixed upstream file includes the nested reloadMutex tail
         # which makes short closing insertions look spuriously already applied.
-        source = (Path(__file__).parent / "fixtures/ProjectRepository.bc55dac.kt").read_text(encoding="utf-8")
+        source = (Path(__file__).parent / "fixtures/ProjectRepository.66ba63e.kt").read_text(encoding="utf-8")
         patches = [(path, old, new) for path, old, new in RELOAD_PATCHES if path.endswith("ProjectRepository.kt")]
         for path, old, new in patches:
             source = patched_text(source, path, old, new)
@@ -69,7 +71,7 @@ class ReloadPatchTest(unittest.TestCase):
         # Exercise the complete pinned runner, not concatenated isolated anchors:
         # audit start, preparation, callback and conditional stop patches overlap
         # the same lifecycle and must compose on a real consumer.
-        source = (Path(__file__).parent / "fixtures/MaaFrameworkRunnerPort.bc55dac.kt").read_text(encoding="utf-8")
+        source = (Path(__file__).parent / "fixtures/MaaFrameworkRunnerPort.66ba63e.kt").read_text(encoding="utf-8")
         patches = [(path, old, new) for path, old, new in RELOAD_PATCHES if path.endswith("/runner/MaaFrameworkRunnerPort.kt")]
         self.assertTrue(patches)
         for path, old, new in patches:
@@ -96,7 +98,7 @@ class ReloadPatchTest(unittest.TestCase):
         self.assertIn("devLastAuditRun?.takeIf { it.executionId == executionId }?.revoke()", source)
 
     def test_actual_native_runner_patch_sequence_is_idempotent(self):
-        source = (Path(__file__).parent / "fixtures/MaaRunner.bc55dac.kt").read_text(encoding="utf-8")
+        source = (Path(__file__).parent / "fixtures/MaaRunner.66ba63e.kt").read_text(encoding="utf-8")
         patches = [(path, old, new) for path, old, new in RELOAD_PATCHES if path.endswith("/remote/MaaRunner.kt")]
         self.assertTrue(patches)
         for path, old, new in patches:
