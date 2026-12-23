@@ -781,9 +781,11 @@ def test_stamina_topup_guard_requires_a_serum_reading_below_one_battle():
     assert below.fullmatch("30/240") is None
 
 def test_startup_item_detail_and_signin_page_are_closed_before_the_blank_tap():
-    """2026-12-22 真机：签到活动页也带「点击空白处关闭」提示，空白处节点 [640,620] 点中签到卡片后
-    弹出同样带提示的「物品详情」页，旧流程每 5 秒点一次 [640,620] 空转。物品详情必须先认标题点 X；
-    签到活动页要先点「主界面」回大厅。HighRankMapping 里已有的 X 关闭节点同样要排在空白处节点前。"""
+    """2026-12-23 真机：登录后叠着两张带「点击空白处关闭」的全屏活动页，都没有「主界面」按钮；
+    通用空白节点 [640,620] 点中奖励卡，弹出同样带提示的「物品详情」，点 X 后又回到原页，
+    12:39:34–12:41:04 每约 5 秒交替一次，第二张则在 12:49:34–12:50:19 原地空转。
+    物品详情先认标题点 X；两张活动页分别以「天登录领取」或「活动说明」+ 空白提示识别，
+    点左下角空白 [90,660]（2026-10-23 台账已验的月卡/日常签到/公告关闭靶点），两者都必须排在通用空白节点前。"""
     startup = jsonc.loads((PIPELINE / "Start_up.jsonc").read_text(encoding="utf-8"))
     entry = startup["启动"]["next"]
     blank = entry.index("[JumpBack]关闭空白处提示弹窗")
@@ -791,6 +793,7 @@ def test_startup_item_detail_and_signin_page_are_closed_before_the_blank_tap():
     assert entry.index("[JumpBack]关闭签到活动页") < blank
     check = startup["检查主界面"]["next"]
     assert check.index("[JumpBack]关闭物品详情弹窗") < check.index("[JumpBack]关闭空白处提示弹窗")
+    assert check.index("[JumpBack]关闭签到活动页") < check.index("[JumpBack]关闭空白处提示弹窗")
 
     detail = startup["关闭物品详情弹窗"]
     assert detail["recognition"]["type"] == "OCR"
@@ -800,9 +803,27 @@ def test_startup_item_detail_and_signin_page_are_closed_before_the_blank_tap():
 
     signin = startup["关闭签到活动页"]
     assert signin["recognition"]["type"] == "And"
-    assert signin["recognition"]["param"]["all_of"] == ["返回主菜单_文字", "点击空白处_文字"]
-    assert signin["action"]["param"]["custom_action"] == "ClickAnchor"
-    assert signin["action"]["param"]["custom_action_param"] == {"position": "right"}
+    assert signin["recognition"]["param"]["all_of"] == ["活动签到页_标记", "点击空白处_文字"]
+    assert signin["action"] == {"type": "Click", "param": {"target": [90, 660]}}
+
+    markers = startup["活动签到页_标记"]
+    assert markers["recognition"]["type"] == "Or"
+    assert markers["recognition"]["param"]["any_of"] == ["签到活动_登录领取", "签到活动_活动说明"]
+    marker = startup["签到活动_登录领取"]
+    assert marker["recognition"]["type"] == "OCR"
+    assert marker["recognition"]["param"]["expected"] == "天登录领取"
+    x, y, w, h = marker["recognition"]["param"]["roi"]
+    # 2026-12-23 12:39:33 真机帧 OCR：'07天登录领取' @[221,436,165,48]。
+    assert x <= 221 and y <= 436 and x + w >= 386 and y + h >= 484
+    activity = startup["签到活动_活动说明"]
+    assert activity["recognition"]["type"] == "OCR"
+    pattern = re.compile(activity["recognition"]["param"]["expected"])
+    for observed in ("活动说明", "活动玩明", "活动况明"):
+        assert pattern.fullmatch(observed), observed
+    x, y, w, h = activity["recognition"]["param"]["roi"]
+    # 2026-12-23 真机 OCR：首张右上 '活动况明' @[980,100,81,15]，第二张左上 '活动说明' @[276,120,90,29]。
+    for bx, by, bw, bh in ((980, 100, 81, 15), (276, 120, 90, 29)):
+        assert x <= bx and y <= by and x + w >= bx + bw and y + h >= by + bh
 
     mapping = jsonc.loads((PIPELINE / "HighRankMapping.jsonc").read_text(encoding="utf-8"))
     for node in ("日常断点_历战映射", "开始挑战"):

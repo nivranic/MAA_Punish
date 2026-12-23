@@ -1498,6 +1498,10 @@ class InverseCrown(BaseRole):
         except BaseException as exc:
             failed_phase = self.phase
             self.phase = "recover"
+            self.action.logger.debug(
+                "inverse_crown_single failed phase=%s stage=%s exception=%s: %s",
+                failed_phase, self._single_stage, type(exc).__name__, exc,
+            )
             scope.fail(f"inverse_crown:requested={failed_phase}/{self._skill_sub or '-'}_actual_failed:{type(exc).__name__}")
             raise
 
@@ -1663,6 +1667,10 @@ class InverseCrown(BaseRole):
             raise CombatInputError("inverse_crown:hp_frame_replaced")
         self._check_stationary_budget(bounded_wait=bounded_wait)
         if not hp.alive:
+            if hp.reason == "dead" and self.inverse_crown_profile.scene == "rotation":
+                # 轮切逆冕阵亡是正常换人时机；零血帧不授权输入，也不把
+                # 整场任务当脚本异常停掉。下一次观察读回队友血量或重新认人。
+                return None
             if dispatch_candidate:
                 # A frame that has not authorized input can yield to the
                 # ordinary fresh decision, which still requires strict HP.

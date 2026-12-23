@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from itertools import chain, count, repeat
+from itertools import chain, count, cycle, repeat
 from types import SimpleNamespace
 
 import pytest
@@ -17,7 +17,7 @@ from action.combat.core.switch import (
 )
 from action.combat.core.team import TeamSnapshot
 
-from test_support.fakes import FakeContext, FakeJob, make_hit, make_miss
+from test_support.fakes import FakeClock, FakeContext, FakeJob, make_hit, make_miss
 
 
 class TestBlindAttackClick:
@@ -169,6 +169,51 @@ class TestAttemptSwitchToColor:
             )
             is False
         )
+
+    def test_confirmed_role_arrives_when_target_qte_stays_gone(self, monkeypatch):
+        """真机 7.0：预设已实名、目标 QTE 点击后消失，旧 attack_template 却始终不命中。"""
+        context = FakeContext(recognition_map={"切换蓝色QTE": make_hit((100, 200, 40, 40))})
+        clock = FakeClock()
+        looks = chain((make_hit((100, 200, 40, 40)),), (make_hit((100, 200, 40, 40)), None, None))
+        monkeypatch.setattr(switch, "_recognize_qte", lambda *_: next(looks))
+        monkeypatch.setattr(switch, "is_switch_arrived", lambda *_args, **_kwargs: False)
+        monkeypatch.setattr(switch, "auto_dodge", lambda *_, **__: None)
+        monkeypatch.setattr(switch.time, "monotonic", clock.monotonic)
+        monkeypatch.setattr(switch.time, "sleep", clock.sleep)
+
+        assert attempt_switch_to_color(
+            context, "B", "InverseCrown", confirmed=True, verify_timeout=10.0, poll_interval=0.1,
+        ) is True
+        assert context.tasker.controller.clicks == [(120, 220)] * 3
+
+    def test_confirmed_role_does_not_arrive_on_alternating_misses(self, monkeypatch):
+        context = FakeContext(recognition_map={"切换蓝色QTE": make_hit((100, 200, 40, 40))})
+        clock = FakeClock()
+        looks = chain((make_hit((100, 200, 40, 40)),), cycle((None, make_hit((100, 200, 40, 40)))))
+        monkeypatch.setattr(switch, "_recognize_qte", lambda *_: next(looks))
+        monkeypatch.setattr(switch, "is_switch_arrived", lambda *_args, **_kwargs: False)
+        monkeypatch.setattr(switch, "auto_dodge", lambda *_, **__: None)
+        monkeypatch.setattr(switch.time, "monotonic", clock.monotonic)
+        monkeypatch.setattr(switch.time, "sleep", clock.sleep)
+
+        assert attempt_switch_to_color(
+            context, "B", "InverseCrown", confirmed=True, verify_timeout=3.0, poll_interval=0.1,
+        ) is False
+        assert context.tasker.controller.clicks
+
+    def test_unconfirmed_role_qte_disappearance_is_not_arrival(self, monkeypatch):
+        context = FakeContext(recognition_map={"切换蓝色QTE": make_hit((100, 200, 40, 40))})
+        clock = FakeClock()
+        looks = chain((make_hit((100, 200, 40, 40)),), repeat(None))
+        monkeypatch.setattr(switch, "_recognize_qte", lambda *_: next(looks))
+        monkeypatch.setattr(switch, "is_switch_arrived", lambda *_args, **_kwargs: False)
+        monkeypatch.setattr(switch, "auto_dodge", lambda *_, **__: None)
+        monkeypatch.setattr(switch.time, "monotonic", clock.monotonic)
+        monkeypatch.setattr(switch.time, "sleep", clock.sleep)
+
+        assert attempt_switch_to_color(
+            context, "B", "InverseCrown", verify_timeout=1.0, poll_interval=0.1,
+        ) is False
 
 
 @pytest.mark.parametrize(

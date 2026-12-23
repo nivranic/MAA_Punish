@@ -270,6 +270,10 @@ def attempt_switch_to_color(
     expected_bench = None
     if target_cls == GENERIC_CLS_NAME and not arrival_kwargs and getattr(combat, "input_scope", None) is None:
         expected_bench = _generic_bench_after_switch(context, image, getattr(combat, "team", None), target)
+    # 新 HUD 的专属角色 attack_template 可能已不匹配（2026-12-23 真机 7.0）：
+    # 预设已实名且点击成功时，目标 QTE 消失也能证明离场。须连续两帧，
+    # 避免把 QTE 自然过期的单帧漏认当成切人成功。
+    qte_missing_after_click = 0
 
     while time.monotonic() < deadline:
         if blocked():
@@ -309,6 +313,20 @@ def attempt_switch_to_color(
             ):
                 logger.debug("切人到位: %s (%s)，连续两帧场外色位 %s", target, target_cls, sorted(expected_bench))
                 return True
+
+        if (
+            confirmed and click_ok and target_cls != GENERIC_CLS_NAME
+            and _recognize_qte(context, target, image) is None
+        ):
+            qte_missing_after_click += 1
+            if qte_missing_after_click >= 2:
+                logger.info(
+                    "切人到位: %s (%s)，点击后目标 QTE 连续两帧消失",
+                    target, target_cls,
+                )
+                return True
+        else:
+            qte_missing_after_click = 0
 
         remaining = deadline - time.monotonic()
         if remaining <= 0:

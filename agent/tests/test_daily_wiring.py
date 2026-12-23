@@ -154,12 +154,13 @@ def test_dorm_shop_scrolled_left_list_is_pulled_back_to_top_before_giving_up():
     两个宿舍购买 case 的断点候选表都要在「宿舍币商店」读不到时先把左列表拖回顶部。
     """
     nodes = _load_nodes(PIPE)
-    hidden = nodes["宿舍币商店_未露出"]
-    assert hidden["inverse"] is True
-    assert hidden["recognition"]["type"] == "OCR"
-    assert hidden["recognition"]["param"]["expected"] == "宿舍币商店"
     pull = nodes["宿舍币商店_列表回顶"]
-    assert pull["recognition"]["param"]["all_of"] == ["遣测商店内部_文字", "宿舍币商店_未露出"]
+    # 2026-12-23 真机原生日志：inverse OCR 作为 And 子识别时返回 box=null，And 判失败，回顶从未执行。
+    # 因此这里只认失败画面实际可见且命中的「遣测商店」，不再把 inverse 嵌进 And。
+    assert "宿舍币商店_未露出" not in nodes
+    assert pull["recognition"]["type"] == "OCR"
+    assert pull["recognition"]["param"]["roi"] == [9, 156, 327, 442]
+    assert pull["recognition"]["param"]["expected"] == "遣测商店"
     swipe = pull["action"]
     assert swipe["type"] == "Swipe"
     begin, end = swipe["param"]["begin"], swipe["param"]["end"]
@@ -176,6 +177,27 @@ def test_dorm_shop_scrolled_left_list_is_pulled_back_to_top_before_giving_up():
     assert d13.index("[JumpBack]宿舍币商店_列表回顶") == d13.index("[JumpBack]选择宿舍币商店") + 1
     d14 = cases["武器设计草稿-宿舍商店"]
     assert d14.index("[JumpBack]宿舍币商店_列表回顶") == d14.index("D14稀有道具兑换页") + 1
+
+
+def test_d14_monthly_sold_out_is_a_task_failure_not_a_false_success():
+    """还可兑换 0：关框回主界面后让识别超时失败，不能自然结束或被记为购买成功。"""
+    nodes = _load_nodes(PIPE)
+    sold_out = nodes["D14兑换_还可兑换0"]
+    assert sold_out["action"]["type"] == "Click"
+    assert sold_out["next"] == ["D14本月售罄_返回主界面后报错"]
+    assert not any("DailyProgressMark" in str(nodes.get(name, {})) for name in sold_out["next"])
+
+    wrapper = nodes["D14本月售罄_返回主界面后报错"]
+    assert wrapper["action"] == nodes["返回主菜单"]["action"]
+    assert wrapper["next"][-1] == "D14本月售罄_任务失败"
+    terminal = nodes["D14本月售罄_任务失败"]
+    # StopTask 的动作结果是 success=true，App 会记为任务成功并继续；不能再用它报失败。
+    assert terminal.get("action") != {"type": "StopTask"}
+    assert terminal["recognition"]["type"] == "OCR"
+    assert terminal["recognition"]["param"]["expected"] == "__D14_MONTHLY_SOLD_OUT_MUST_NOT_REPORT_SUCCESS__"
+    assert terminal["timeout"] == 500 and terminal["next"] == [] and terminal["on_error"] == []
+    for item in wrapper["next"]:
+        assert re.sub(r"^\[[^\]]*\]", "", item) in nodes, item
 
 
 def test_norman_checkpoint_has_plain_return_as_last_resort():

@@ -253,6 +253,8 @@ class CombatTask:
         self._last_in_combat_time = 0.0
         self._combat_ui_missing_since: float | None = None
         self._hp_zero_since: float | None = None
+        # 轮切逆冕零血后读回正血，说明可能已自动交给队友；下一拍必须重新认人。
+        self._rotation_handoff_pending = False
         self.frame: Any | None = None
 
         self.team: TeamSnapshot | None = None
@@ -474,7 +476,14 @@ class CombatTask:
         """
         if reason in self.BATTLE_OVER_REASONS:
             return True
-        return reason == "hp_zero" and self._standing_may_leave()
+        if reason != "hp_zero":
+            return False
+        if self._standing_may_leave():
+            return True
+        # 轮切里逆冕阵亡后由游戏把操作权交给下一位。零血只表示本拍不能
+        # 再发输入，不是脚本失败；继续计时/观察，等血量恢复或重识别队友。
+        profile = self.inverse_crown_profile
+        return profile.enabled and profile.scene == "rotation"
 
     def _standing_may_leave(self) -> bool:
         if (
@@ -1156,6 +1165,22 @@ class CombatTask:
         :return: True 表示已切换主站角色，本 tick 应跳过后续战斗逻辑。
         """
         protected = self.is_observation_protected()
+        if (
+            self._inverse_crown_rotation()
+            and role.cls_name == "InverseCrown"
+            and self.team is not None
+            and self.team.current.upper() == role.color.upper()
+            and self.slot_identity_confirmed(role.color)
+            and not self._rotation_handoff_pending
+            and self._hp_zero_since is None
+        ):
+            # 预设实名色位由名单确认成员；7.0 的攻击图标模板认不出新外观，
+            # 每拍扫表会花掉整个 1s 决策帧预算，导致循环只会延期、无法出招。
+            # 零血之后（见 _check_hp_zero_exit）撤掉信任，重新认实际在场队友。
+            self._last_field_cls = role.cls_name
+            self.field_identity = "confirmed"
+            self._ordinary_identity_unknown_since = None
+            return False
         if self.roguelike3_identity_required:
             if self.team is None or self.frame is None:
                 # 瞬时不可观察：宽限期内跳过输入，不判负（fail-closed 预算在 defer 内）。
@@ -1251,6 +1276,7 @@ class CombatTask:
         if is_cls_on_field(self.context, image, role.cls_name):
             self._last_field_cls = role.cls_name
             self._ordinary_identity_unknown_since = None
+            self._rotation_handoff_pending = False
             if protected:
                 self._require_field_identity(role, role.cls_name, role.cls_name)
             return False
@@ -1353,6 +1379,7 @@ class CombatTask:
             new_color,
         )
         self.team.current = new_color
+        self._rotation_handoff_pending = False
         self.current_role_name = display_name
         self.current_field_since = time.monotonic()
         target_role = self.roles.get(new_color)
@@ -1857,6 +1884,7 @@ class CombatTask:
             if display_name != "未知":
                 self.current_role_name = display_name
         self.team.current = target
+        self._rotation_handoff_pending = False
         self.current_field_since = now
         target_role = self.roles.get(target)
         if target_role is not None:
@@ -1961,6 +1989,7 @@ class CombatTask:
         self._r3_living_identity = None
         self.current_field_since = 0.0
         self._hp_zero_since = None
+        self._rotation_handoff_pending = False
         self.field.reset()
         if log_end:
             reason = self.out_of_combat_reason or "unknown"
@@ -2069,6 +2098,8 @@ class CombatTask:
         """当前血量连续为 0 达到阈值则退战；读到非 0 会重置计时。"""
         hp = current_hp if current_hp is not None else self.combat_check.read_current_hp(self.context, self)
         if hp is not None and hp > 0:
+            if self._hp_zero_since is not None and self._inverse_crown_rotation():
+                self._rotation_handoff_pending = True
             self._hp_zero_since = None
             return ""
         if hp is None and self._hp_zero_since is None:

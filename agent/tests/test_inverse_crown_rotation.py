@@ -16,7 +16,7 @@ from action.combat.core.session import CombatTask
 from action.combat.roles import inverse_crown as module
 from test_ice_rotation import _combat
 from test_inverse_crown_stationary import YES, observations, setup_role as setup_signal_role
-from test_support.fakes import FakeContext, make_hit
+from test_support.fakes import FakeBestResult, FakeContext, FakeRecognitionResult, make_hit
 
 ROTATION = InverseCrownProfile(enabled=True, scene="rotation")
 SINGLE = InverseCrownProfile(enabled=True, scene="single")
@@ -143,6 +143,75 @@ def test_a_replaced_rotation_role_is_recognized_like_an_ordinary_member(monkeypa
     assert combat.refresh_field_role(combat.roles["B"]) is True
     assert combat.team.current == "R" and not combat._standing_replaced
     assert combat.context.actions == []
+
+
+def test_rotation_zero_hp_observation_waits_without_input_or_stopping(monkeypatch):
+    """映射轮切里逆冕阵亡：零血帧不授权输入，也不以脚本异常停掉整条日常。"""
+    role, combat, context, controller, _ = _loop_role(monkeypatch)
+    context.recognition_map["检查血量"] = FakeRecognitionResult(
+        hit=True, best_result=FakeBestResult(box=(19, 15, 141, 29), text="0/100"),
+    )
+
+    role.do_perform()
+
+    assert not controller.touches
+    assert role.phase == "prepare"
+    assert not combat.input_scope.blocked and not combat.input_scope.stop_unconfirmed
+    assert context.tasker.stop_requests == 0
+
+
+def test_rotation_zero_hp_ends_a_hold_without_marking_her_standing_replaced(monkeypatch):
+    combat = _combat(monkeypatch, current="B", profile=ROTATION)
+    combat._standing_confirmed = True
+
+    assert combat.battle_over_for_hold("hp_zero") is True
+    assert not combat._standing_replaced
+
+
+def test_confirmed_rotation_inverse_crown_skips_the_slow_field_template_scan(monkeypatch):
+    """预设实名后健康在场不再每拍扫攻击模板，把决策帧留给逆冕循环。"""
+    names = {"R": "万事·明晰梦", "B": "露西亚·逆冕", "Y": "布偶熊·骇影"}
+    combat = _combat(monkeypatch, current="B", profile=ROTATION, names=names)
+    role = combat.roles["B"]
+    combat.frame = object()
+    monkeypatch.setattr(
+        session_module, "is_dodge_button_visible",
+        lambda *_: pytest.fail("confirmed healthy InverseCrown must not scan the HUD"),
+    )
+    monkeypatch.setattr(
+        session_module, "detect_current_role",
+        lambda *a, **k: pytest.fail("confirmed healthy InverseCrown must not scan templates"),
+    )
+
+    assert combat.refresh_field_role(role) is False
+    assert combat.field_identity == "confirmed"
+    assert combat._last_field_cls == "InverseCrown"
+
+
+def test_positive_hp_after_zero_forces_handoff_scan_and_clears_it_on_the_teammate(monkeypatch):
+    names = {"R": "万事·明晰梦", "B": "露西亚·逆冕", "Y": "布偶熊·骇影"}
+    combat = _combat(monkeypatch, current="B", profile=ROTATION, names=names)
+    role = combat.roles["B"]
+
+    combat._check_hp_zero_exit(current_hp=0)
+    assert combat._hp_zero_since is not None and not combat._rotation_handoff_pending
+    combat._check_hp_zero_exit(current_hp=120)
+    assert combat._hp_zero_since is None and combat._rotation_handoff_pending
+
+    combat.frame = object()
+    scanned = []
+    monkeypatch.setattr(session_module, "is_dodge_button_visible", lambda *_: True)
+    monkeypatch.setattr(session_module, "is_cls_on_field", lambda *_: False)
+
+    def detect(*args, **kwargs):
+        scanned.append(1)
+        return "布偶熊·骇影", "Spectre"
+
+    monkeypatch.setattr(session_module, "detect_current_role", detect)
+    assert combat.refresh_field_role(role) is True
+    assert scanned == [1]
+    assert combat.team.current == "Y"
+    assert not combat._rotation_handoff_pending
 
 
 # ---- 普攻：同一帧上连点

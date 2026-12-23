@@ -46,12 +46,6 @@
                         "点击作战开始",
                         "[JumpBack]返回"
                     ]
-                },
-                "使用预设": {
-                    "next": [
-                        "历战映射_小队返回",
-                        "[JumpBack]历战映射_重按使用"
-                    ]
                 }
             },
             "label": "$task.历战映射"
@@ -119,7 +113,14 @@
                 }
             ],
             "pipeline_override": {
-                "选择预设": {
+                "历战映射_选择预设": {
+                    "recognition": {
+                        "param": {
+                            "expected": "{编队名}"
+                        }
+                    }
+                },
+                "历战映射_预设选择确认": {
                     "recognition": {
                         "param": {
                             "expected": "{编队名}"
