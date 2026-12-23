@@ -36,10 +36,10 @@ def test_default_hold_duration_does_not_inherit_another_callers_override(
     custom = CombatActions(context)
     default = CombatActions(context)
 
-    assert getattr(custom, method_name)(2000) is True
-    assert getattr(default, method_name)() is True
-    assert getattr(custom, method_name)(350) is True
-    assert getattr(default, method_name)() is True
+    assert getattr(custom, method_name)(2000).success is True
+    assert getattr(default, method_name)().success is True
+    assert getattr(custom, method_name)(350).success is True
+    assert getattr(default, method_name)().success is True
 
     assert context.executed_durations == [2000, 1000, 350, 1000]
     assert context.actions == [node_name] * 4

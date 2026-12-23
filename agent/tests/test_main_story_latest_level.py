@@ -26,6 +26,7 @@ def _no_log_file(monkeypatch: pytest.MonkeyPatch) -> None:
 
 class _FakeRecognized:
     def __init__(self, texts: list[str]) -> None:
+        self.hit = True
         self.filtered_results = [
             OCRResult(box=(0, 0, 10, 10), score=0.95, text=text) for text in texts
         ]

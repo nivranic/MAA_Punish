@@ -18,6 +18,8 @@ import time
 from dataclasses import dataclass, replace
 from typing import Any, Mapping
 
+import numpy as np
+
 from action.basics.selection.cage_bar import measure_cage
 from action.basics.selection.page_cards import probe_roles, resolve_cards, xywh
 from action.basics.selection.power import read_power
@@ -923,17 +925,10 @@ class RolePicker:
             return False
         if isinstance(left, (bytes, bytearray)) or isinstance(right, (bytes, bytearray)):
             return left == right
-        try:
-            import numpy as np
-
-            if getattr(left, "shape", None) != getattr(right, "shape", None):
-                return False
-            diff = np.abs(
-                np.asarray(left, dtype=np.int16) - np.asarray(right, dtype=np.int16)
-            )
-            return float(diff.mean()) <= IMAGE_DIFF_EPS
-        except Exception:  # noqa: BLE001 - 非图像输入按"不同"处理
+        if left.shape != right.shape:
             return False
+        diff = np.abs(left.astype(np.int16) - right.astype(np.int16))
+        return float(diff.mean()) <= IMAGE_DIFF_EPS
 
     def _open_element_tab(self, element: str) -> None:
         """切到目标属性 tab，并保证列表回到顶部。
@@ -1005,12 +1000,11 @@ class RolePicker:
         return self.context.tasker.controller.post_screencap().wait().get()
 
     def _stopping(self) -> bool:
-        tasker = getattr(self.context, "tasker", None)
-        return bool(getattr(tasker, "stopping", False))
+        return bool(self.context.tasker.stopping)
 
     @staticmethod
-    def _raw_results(reco: Any) -> list[Any]:
-        """取识别结果项；**优先只认过阈值的** ``filtered_results``。
+    def _hit_items(reco: Any) -> list[Any]:
+        """真的命中的结果项：只认过节点阈值的 ``filtered_results``。
 
         不能用 ``all_results`` 当命中清单：它的门槛是框架写死的 0.5（见
         ``TemplateMatcher.cpp``），与节点 ``threshold`` 无关，而且每个模板只要一个
@@ -1019,37 +1013,13 @@ class RolePicker:
         ``all_results`` 取卡位就会把别人的卡算成它的卡（2026-12-07 实测：誓焰在超刻
         的卡上只有 0.592，仍然被当成「誓焰卡」点掉）。
         """
-        if not reco:
+        if reco is None or not reco.hit:
             return []
-        for attr in ("filtered_results", "all_results"):
-            values = getattr(reco, attr, None)
-            if values:
-                return list(values)
-        best = getattr(reco, "best_result", None)
-        return [best] if best is not None else []
+        return list(reco.filtered_results)
 
     def _hits(self, reco: Any) -> list[Any]:
-        """只认"真的命中"的框。
-
-        ⚠️ 不能直接读 ``all_results``：MaaFramework 会把**低于阈值**的候选也塞进
-        all_results（实测露娜·终焉的模板在别的卡上给出 0.38 的候选，``box`` 是 null
-        表示整体没命中）。拿候选当命中会点到空位、还会张冠李戴。
-        """
+        """只认"真的命中"的框。"""
         return [item.box for item in self._hit_items(reco)]
-
-    def _hit_items(self, reco: Any) -> list[Any]:
-        """真的命中的结果项（带 box / score），判断口径同 ``_hits``。
-
-        过阈值与否由 ``_raw_results`` 决定（``filtered_results`` 优先），这里只补一条：
-        整体没命中时框架仍可能挂着候选，一律当空。
-        """
-        if not reco or not getattr(reco, "hit", False):
-            return []
-        return [
-            item
-            for item in self._raw_results(reco)
-            if getattr(item, "box", None) is not None
-        ]
 
     def _first_box(self, reco: Any) -> Any:
         hits = self._hits(reco)
@@ -1058,14 +1028,4 @@ class RolePicker:
         return hits[0]
 
     def _texts(self, reco: Any) -> list[str]:
-        return [
-            str(getattr(item, "text", "") or "")
-            for item in self._raw_results(reco)
-        ]
-
-    def _text(self, reco: Any) -> str:
-        texts = self._texts(reco)
-        if texts and texts[0]:
-            return texts[0]
-        best = getattr(reco, "best_result", None)
-        return str(getattr(best, "text", "") or "")
+        return [item.text for item in self._hit_items(reco)]

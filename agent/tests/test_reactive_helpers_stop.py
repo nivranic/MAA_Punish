@@ -146,7 +146,11 @@ def test_already_requested_ordinary_action_preserves_native_return(monkeypatch, 
                                                                  stop_at, result):
     fight = ScriptedHelper(monkeypatch, stop_at=stop_at, action_result=result)
 
-    assert fight.call(helper) is result
+    expected = result
+    if helper == "ball_elimination_target" and not isinstance(result, bool):
+        # 消球统一返回 bool 成功（rotation 依赖），其余 helper 透传原生 ActionDetail。
+        expected = bool(getattr(result, "success", result))
+    assert fight.call(helper) is expected
 
     assert fight.context.actions == [node]
     if stop_at:

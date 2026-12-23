@@ -1,5 +1,7 @@
 """Ordinary CrimsonWeave probes must share warning and stop boundaries."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -16,6 +18,19 @@ ORDINARY_PHASES = (
     "great_build_dodge", "great_build_attack",
 )
 WAIT_PHASES = ("small_ult_wait", "great_ult_wait")
+
+
+def _light_hit(text: int):
+    """And 识别命中：sub_results[1] 是内嵌的无光值 OCR。"""
+    return SimpleNamespace(
+        hit=True,
+        best_result=SimpleNamespace(
+            sub_results=[
+                SimpleNamespace(hit=True),
+                SimpleNamespace(hit=True, best_result=SimpleNamespace(text=str(text))),
+            ]
+        ),
+    )
 
 
 class ScriptedFight:
@@ -72,15 +87,9 @@ class ScriptedFight:
             return make_hit() if self.warnings in self.warning_at else make_miss()
         mode = self.mode_at.get(frame, "great")
         if name == module._GREAT_LIGHT_NODE:
-            return make_hit() if mode in ("great", "both") else make_miss()
+            return _light_hit(self.great_light) if mode in ("great", "both") else make_miss()
         if name == module._SMALL_LIGHT_NODE:
-            return make_hit() if mode in ("small", "both") else make_miss()
-        if name in (module._GREAT_LIGHT_TEXT_NODE, module._SMALL_LIGHT_TEXT_NODE):
-            result = make_hit()
-            result.best_result.text = str(
-                self.great_light if name == module._GREAT_LIGHT_TEXT_NODE else 25
-            )
-            return result
+            return _light_hit(25) if mode in ("small", "both") else make_miss()
         return make_hit() if occurrence in self.hit_at.get(name, ()) else make_miss()
 
     def act(self, name, pipeline_override=None):
@@ -158,7 +167,6 @@ def test_probe_reads_both_bars_and_ocr_from_frame_after_guarded_supplement(monke
     assert [(event[1], event[2]) for event in observations] == [
         (module._GREAT_LIGHT_NODE, 2),
         (module._SMALL_LIGHT_NODE, 2),
-        (module._SMALL_LIGHT_TEXT_NODE, 2),
     ]
     assert fight.context.actions == ["闪避", "攻击"]
 
@@ -220,7 +228,6 @@ def test_stop_during_probe_observation_capture_never_recognizes_or_publishes(mon
 @pytest.mark.parametrize("phase", ORDINARY_PHASES)
 @pytest.mark.parametrize("node", (
     module._GREAT_LIGHT_NODE, module._SMALL_LIGHT_NODE,
-    module._GREAT_LIGHT_TEXT_NODE, module._SMALL_LIGHT_TEXT_NODE,
 ))
 def test_stop_during_probe_observation_result_never_uses_partial_mode(monkeypatch, phase, node):
     fight = ScriptedFight(monkeypatch, phase,
@@ -294,7 +301,6 @@ def test_stop_during_combo_energy_observation_capture_does_not_start_recognition
 @pytest.mark.parametrize("phase", WAIT_PHASES)
 @pytest.mark.parametrize("boundary", (
     "capture", module._GREAT_LIGHT_NODE, module._SMALL_LIGHT_NODE,
-    module._GREAT_LIGHT_TEXT_NODE, module._SMALL_LIGHT_TEXT_NODE,
 ))
 def test_wait_probe_cancellation_is_not_treated_as_a_mode_miss(monkeypatch, phase, boundary):
     stop = (("capture", 1) if boundary == "capture"

@@ -42,6 +42,7 @@ from action.combat.reactive_dodge import auto_dodge
 from action.combat.qte_release import click_any_release_qte
 from action.combat.actions.assist_state import AssistReleaseTracker
 from action.combat.actions.battle_snapshot import BattleSnapshot
+from action.combat.actions.energy_vision import ENERGY_BAR_NODE, energy_bar_value
 from action.combat.actions.signal_ball_layout import (
     SIGNAL_BALL_SLOT_CENTERS,
     SIGNAL_BALL_SLOT_COUNT,
@@ -509,7 +510,7 @@ class CombatActions:
 
     def ball_elimination_target(
         self, target: int | EliminationPlan = 2, *, auto_dodge: bool = True,
-    ):
+    ) -> bool:
         """
         指定消球位置
         消除指定位置的信号球。
@@ -533,7 +534,9 @@ class CombatActions:
                     return False
             result = self.context.run_action(f"消球{target}")
             self._record_ball_elimination()
-            return result
+            if result is None:
+                return False
+            return bool(getattr(result, "success", result))
         finally:
             self._invalidate_frame()
 
@@ -767,10 +770,14 @@ class CombatActions:
         if image is None:
             image = self._get_image(fresh=True)
         role = getattr(self, "_role", None)
+        energy_result = self._run_recognition(
+            ENERGY_BAR_NODE, ENERGY_BAR_NODE, image
+        )
         return BattleSnapshot(
             ball_sequence=tuple(self._observations(image)),
             ball_count=self.count_signal_balls(image=image),
             energy_ready=self.check_Skill_energy_bar(image=image),
+            energy_value=energy_bar_value(energy_result),
             current_color=getattr(role, "color", "R"),
             current_cls=getattr(role, "cls_name", ""),
         )

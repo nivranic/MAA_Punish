@@ -94,7 +94,7 @@ def test_no_warning_reaction_does_not_block_normal_attack(phase, skill_sub):
     context, _, role = inverse_combat(phase, skill_sub)
     context.recognition_map["自动闪避"] = make_miss()
 
-    assert role.action.attack() is True
+    assert role.action.attack().success is True
     assert context.actions == ["攻击"]
 
 
