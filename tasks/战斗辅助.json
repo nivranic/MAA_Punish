@@ -11,7 +11,6 @@
                 "速通模式",
                 "跳过剧情",
                 "选择人物",
-                "是否使用体力",
                 "逆冕站场专项"
             ],
             "pipeline_override": {
@@ -52,7 +51,6 @@
                                 "[JumpBack]进入战斗",
                                 "[JumpBack]点击空白处关闭_速通",
                                 "[JumpBack]未选人",
-                                "[JumpBack]使用体力",
                                 "[JumpBack]不使用体力",
                                 "[JumpBack]点击作战开始_速通",
                                 "[JumpBack]打开速通开关",

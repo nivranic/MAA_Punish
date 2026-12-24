@@ -10,6 +10,8 @@ import math
 from typing import Any
 
 # 魔法变量：两套默认 zones（adb 为模拟器布局，win32 为 PC 客户端实测 recognized）
+JOYSTICK_ZONE_RECT: list[int] = [95, 442, 183, 184]
+
 _ADB_ZONES: tuple[tuple[str, str, list[int]], ...] = (
     ("atk_zone", "识别攻击区", [1132, 572, 124, 123]),
     ("dodge_zone", "识别闪避区", [992, 571, 124, 124]),
@@ -20,6 +22,8 @@ _ADB_ZONES: tuple[tuple[str, str, list[int]], ...] = (
     ("assist_zone", "识别辅助机区", [1168, 340, 92, 93]),
     ("lock_zone", "识别锁定区", [1070, 344, 81, 82]),
     ("switch_zone", "识别换人区", [1160, 110, 107, 231]),
+    # 左侧控制盘（虚拟摇杆）：战斗走位和指挥局移动点击都按盘心平移。
+    ("joystick_zone", "识别控制盘区", JOYSTICK_ZONE_RECT),
 )
 
 _WIN32_ZONES: tuple[tuple[str, str, list[int]], ...] = (

@@ -455,7 +455,7 @@
         "next": [
             "[JumpBack]历战_对刀",
             "[JumpBack]战斗中",
-            "战斗中_布局错误",
+            "[JumpBack]战斗中_布局错误",
             "[JumpBack]确定",
             "历战映射_地图本轮结算准入",
             "[JumpBack]战斗失败_历战",

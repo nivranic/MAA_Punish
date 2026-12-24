@@ -50,6 +50,7 @@ from sink.uid_module_reset import UidModuleReset
 
 
 # 上游 main 合并进来的组件导入（2026-12-18）
+from action.basics.ActionUntilHit import ActionUntilHit
 from action.basics.CheckUID import CheckUID
 from action.basics.ClearBoxCache import ClearBoxCache
 from action.basics.ConsumeCage import ConsumeCage
@@ -324,4 +325,9 @@ class Agent_ConsumeCage(ConsumeCage):
     pass
 @AgentServer.custom_action("Override")
 class Agent_Override(Override):
+    pass
+
+
+@AgentServer.custom_action("ActionUntilHit")
+class Agent_ActionUntilHit(ActionUntilHit):
     pass

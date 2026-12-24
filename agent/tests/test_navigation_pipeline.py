@@ -389,10 +389,11 @@ def test_mapping_gates_only_map_settlement_and_drops_the_currency_retry():
     assert start["next"] == [
         # 合并 main 新增的两个候选，相对位置与 main 一致：
         # 历战_对刀 = 神威对刀连点提示（808bc13a）；战斗中_布局错误 = 倾斜暂停
-        # 按钮提示（b9b4a4a1）。mine 自己的结算/重试链保持原顺序。
+        # 按钮提示（b9b4a4a1），上游 bb5934ac 起和战斗中一样必须带 JumpBack。
+        # mine 自己的结算/重试链保持原顺序。
         "[JumpBack]历战_对刀",
         "[JumpBack]战斗中",
-        "战斗中_布局错误",
+        "[JumpBack]战斗中_布局错误",
         "[JumpBack]确定",
         name,
         "[JumpBack]战斗失败_历战",

@@ -17,7 +17,13 @@
             }
         },
         "action": {
-            "type": "Click"
+            "type": "Custom",
+            "param": {
+                "custom_action": "ClickAnchor",
+                "custom_action_param": {
+                    "position": "center"
+                }
+            }
         },
         "next": [
             "旧国遗产_寒境曙光_yolo",
@@ -46,6 +52,12 @@
             "type": "NeuralNetworkDetect",
             "param": {
                 "model": "RG4_Zone.onnx",
+                "roi": [
+                    300,
+                    0,
+                    980,
+                    640
+                ],
                 "expected": [
                     2
                 ],
@@ -55,7 +67,13 @@
             }
         },
         "action": {
-            "type": "Click"
+            "type": "Custom",
+            "param": {
+                "custom_action": "ClickAnchor",
+                "custom_action_param": {
+                    "position": "center"
+                }
+            }
         },
         "next": [
             "旧国遗产_寒境曙光_yolo",

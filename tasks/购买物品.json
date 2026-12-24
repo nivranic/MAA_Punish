@@ -35,6 +35,7 @@
                                 "daily_progress_key": "购买物品/涂装设计草稿-宿舍商店"
                             },
                             "next": [
+                                "[JumpBack]意外进入其他商店",
                                 "在宿舍币商店中",
                                 "[JumpBack]关闭奖励",
                                 "[JumpBack]选择宿舍币商店",
