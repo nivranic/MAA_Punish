@@ -173,7 +173,7 @@
             "试玩_前往"
         ],
         "on_error": [
-            "试玩_前往"
+            "试玩_前往_错误转接"
         ]
     },
     "试玩_关闭奖励": {
@@ -207,7 +207,7 @@
             "试玩_前往"
         ],
         "on_error": [
-            "试玩_前往"
+            "试玩_前往_错误转接"
         ]
     },
     "试玩_前往": {
@@ -540,7 +540,7 @@
             "试玩_结束1"
         ],
         "on_error": [
-            "试玩_结束1"
+            "试玩_结束1_错误转接"
         ]
     },
     "试玩_结束1": {
@@ -620,7 +620,7 @@
             "试玩_退一步3"
         ],
         "on_error": [
-            "试玩_退一步3"
+            "试玩_退一步3_错误转接"
         ]
     },
     "试玩_回区3": {
@@ -781,7 +781,7 @@
             "试玩_结束3"
         ],
         "on_error": [
-            "试玩_结束3"
+            "试玩_结束3_错误转接"
         ]
     },
     "试玩_结束3": {
@@ -838,7 +838,7 @@
             "试玩_退一步4"
         ],
         "on_error": [
-            "试玩_退一步4"
+            "试玩_退一步4_错误转接"
         ]
     },
     "试玩_回区4": {
@@ -998,7 +998,7 @@
             "试玩_结束4"
         ],
         "on_error": [
-            "试玩_结束4"
+            "试玩_结束4_错误转接"
         ]
     },
     "试玩_结束4": {
@@ -1055,7 +1055,7 @@
             "活动_完成"
         ],
         "on_error": [
-            "活动_完成"
+            "活动_完成_错误转接"
         ]
     },
     "试玩_回主界面": {
@@ -1088,7 +1088,7 @@
             "活动_完成"
         ],
         "on_error": [
-            "活动_完成"
+            "活动_完成_错误转接"
         ]
     },
     "试玩_选揽光2": {
@@ -1144,6 +1144,90 @@
         ],
         "on_error": [
             "活动_完成"
+        ]
+    },
+    "试玩_前往_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "试玩_前往"
+        ]
+    },
+    "试玩_结束1_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "试玩_结束1"
+        ]
+    },
+    "试玩_结束3_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "试玩_结束3"
+        ]
+    },
+    "试玩_结束4_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "试玩_结束4"
+        ]
+    },
+    "试玩_退一步3_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "试玩_退一步3"
+        ]
+    },
+    "试玩_退一步4_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "试玩_退一步4"
         ]
     }
 }

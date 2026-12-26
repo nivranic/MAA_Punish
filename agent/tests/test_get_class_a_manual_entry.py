@@ -27,10 +27,11 @@ def test_card_click_falls_back_to_the_manual_entry_after_the_auto_branch():
     """合并 main 后入口变成逐角色的「A级角色_刷取_<角色>」，兜底链必须每个角色都有。
 
     main 的逐角色结构里只有红莲带了 未解锁自动作战_战斗准备；其余角色刷完卡片后
-    走不到「战斗准备」页，真机停在关卡详情。2026-12-18 已给 25 个角色统一补上。
+    走不到「战斗准备」页，真机停在关卡详情。2026-12-18 已给当时 25 个角色统一补上，
+    后续新增的裁律也必须带同一条兜底。
     """
     fight_nodes = {name: node for name, node in NODES.items() if name.startswith("A级角色_刷取_")}
-    assert len(fight_nodes) == 25, sorted(fight_nodes)
+    assert len(fight_nodes) == 26, sorted(fight_nodes)
     for name, node in fight_nodes.items():
         assert node["next"] == [
             "使用体力刷碎片",

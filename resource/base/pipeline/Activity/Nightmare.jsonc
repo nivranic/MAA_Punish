@@ -170,7 +170,7 @@
             "魇愿_结算兜底"
         ],
         "on_error": [
-            "魇愿_结算兜底"
+            "魇愿_结算兜底_错误转接"
         ]
     },
     "魇愿_结算": {
@@ -200,7 +200,7 @@
             "魇愿_返回配平"
         ],
         "on_error": [
-            "魇愿_返回配平"
+            "魇愿_返回配平_错误转接"
         ]
     },
     "魇愿_结算兜底": {
@@ -287,7 +287,35 @@
             "活动_完成"
         ],
         "on_error": [
-            "活动_完成"
+            "活动_完成_错误转接"
+        ]
+    },
+    "魇愿_结算兜底_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "魇愿_结算兜底"
+        ]
+    },
+    "魇愿_返回配平_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "魇愿_返回配平"
         ]
     }
 }

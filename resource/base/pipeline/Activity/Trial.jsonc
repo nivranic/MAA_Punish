@@ -275,7 +275,7 @@
             "活动_尽心_作战"
         ],
         "on_error": [
-            "活动_尽心_作战"
+            "活动_尽心_作战_错误转接"
         ]
     },
     "活动_尽心_作战": {
@@ -333,7 +333,7 @@
             "活动_尽心_结算兜底"
         ],
         "on_error": [
-            "活动_尽心_结算兜底"
+            "活动_尽心_结算兜底_错误转接"
         ]
     },
     "活动_尽心_结算": {
@@ -363,7 +363,7 @@
             "活动_尽心_返回"
         ],
         "on_error": [
-            "活动_尽心_返回"
+            "活动_尽心_返回_错误转接"
         ]
     },
     "活动_尽心_结算兜底": {
@@ -410,7 +410,49 @@
             "活动_完成"
         ],
         "on_error": [
-            "活动_完成"
+            "活动_完成_错误转接"
+        ]
+    },
+    "活动_尽心_作战_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "活动_尽心_作战"
+        ]
+    },
+    "活动_尽心_结算兜底_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "活动_尽心_结算兜底"
+        ]
+    },
+    "活动_尽心_返回_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "活动_尽心_返回"
         ]
     }
 }

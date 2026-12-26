@@ -310,7 +310,7 @@
             "筑梦_关闭"
         ],
         "on_error": [
-            "筑梦_关闭"
+            "筑梦_关闭_错误转接"
         ]
     },
     "筑梦_关闭": {
@@ -397,7 +397,21 @@
             "活动_完成"
         ],
         "on_error": [
-            "活动_完成"
+            "活动_完成_错误转接"
+        ]
+    },
+    "筑梦_关闭_错误转接": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "筑梦_关闭"
         ]
     }
 }
