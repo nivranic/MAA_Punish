@@ -129,7 +129,7 @@ def test_actual_app_arrays_reach_native_consumer_and_remain_task_local(tmp_path,
             documentation_records.append(name)
             continue
         assert _sha((native.ROOT / name).read_bytes()) == record["after"], name
-    assert Library.version().lstrip("v") == "5.14.2"
+    assert Library.version().lstrip("v").split(".")[0] == "6"
     out = Path(os.environ.get(OUT_ENV, str(tmp_path / "native-result")))
     out.mkdir(parents=True, exist_ok=True)
     Tasker.set_log_dir(tmp_path / "native-logs")

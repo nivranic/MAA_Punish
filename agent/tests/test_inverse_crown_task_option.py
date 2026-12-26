@@ -191,7 +191,10 @@ def test_enabled_real_base_route_rejects_strategy_without_visiting_matchable_nat
     assert combat.actual.last_outcome.callback_status == "REJECTED"
     names = [tasker.get_node_detail(node_id).name for node_id in detail.node_id_list]
     assert names[:2] == ["战斗辅助", entry]
-    assert "返回主菜单_err" in names
+    # MaaFramework 6.0.0 reports a task stopped by ScopedRecovery as Cancelled
+    # (6000) and may omit the in-flight on_error node from the completed node
+    # history; the fallback's recorded business result below proves it ran.
+    assert detail.status.cancelled
     assert not {"自动闪避后攻击", "战斗重启1", "攻击", "逆冕本次作战开始点击"} & set(names)
     assert fallback.last_result["business_success"] is False
     assert controller.captures >= 1

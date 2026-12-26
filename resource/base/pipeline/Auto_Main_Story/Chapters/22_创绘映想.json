@@ -22,7 +22,8 @@
                 "end": [
                     200,
                     200
-                ]
+                ],
+                "duration": 100
             }
         },
         "post_wait_freezes": {

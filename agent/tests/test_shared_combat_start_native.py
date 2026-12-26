@@ -135,9 +135,12 @@ def test_one_native_start_is_accepted_only_on_confirmed_transition(tmp_path, sce
     if progressed:
         assert native_success and HANDOFF in names and GRACEFUL not in names, names
     elif scenario == "cancel":
-        # Native Stop may report the interrupted job as Succeeded. Inspect the
-        # history for absence of any post-stop action, not that nominal status.
-        assert names == [START, CLICK], names
+        # MaaFramework 6.0 reports an externally stopped job as Cancelled (6000).
+        # Whether the in-flight click node has already been appended to the
+        # node history when stop lands is a race; either way the single physical
+        # input above and the absence of any later node prove no post-stop input.
+        assert detail.status.cancelled and not native_success, names
+        assert names in ([START], [START, CLICK]), names
     else:
         assert native_success and names[-2:] == [GRACEFUL, STOP], names
         assert HANDOFF not in names

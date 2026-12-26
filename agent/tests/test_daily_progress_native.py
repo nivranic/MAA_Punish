@@ -1,4 +1,4 @@
-"""Exercise real task-local ledger callbacks and language/option routing in Maa 5.14.2."""
+"""Exercise real task-local ledger callbacks and language/option routing in Maa 6.x."""
 
 import datetime as dt
 import json

@@ -1,4 +1,4 @@
-"""Real screenshot/ROI replay through SDK 5.14.2 and production And/guard.
+"""Real screenshot/ROI replay through SDK 6.x and production And/guard.
 
 No ADB, OS input or game is involved. Only an in-memory controller can click.
 All real crops and optional raw pages remain ignored local evidence.
