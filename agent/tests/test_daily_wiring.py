@@ -179,6 +179,43 @@ def test_dorm_shop_scrolled_left_list_is_pulled_back_to_top_before_giving_up():
     assert d14.index("[JumpBack]宿舍币商店_列表回顶") == d14.index("D14稀有道具兑换页") + 1
 
 
+def test_dorm_purchase_guards_use_the_same_dorm_entry_fallback_as_dorm_task():
+    """2026-12-25 真机：主界面「宿舍」OCR 时有时无；两次宿舍购买中一次读不到，20 秒零命中失败。"""
+    nodes = _load_nodes(PIPE)
+    fallback = nodes["打开宿舍_兜底"]
+    assert fallback["recognition"] == {"type": "And", "param": {"all_of": ["主界面_战斗节点"]}}
+    assert fallback["action"]["param"]["target"] == [936, 511]
+    for owner in ("日常断点_宿舍任务", "日常断点_购买物品_宿舍"):
+        branches = nodes[owner]["next"]
+        assert branches.index("[JumpBack]打开宿舍_兜底") == branches.index("[JumpBack]打开宿舍") + 1, owner
+
+    buys = json.loads((ROOT / "tasks" / "购买物品.json").read_text(encoding="utf-8"))
+    cases = {case["name"]: case["pipeline_override"]["日常断点_购买物品_宿舍"]["next"]
+             for case in buys["option"]["选择物品"]["cases"]
+             if "日常断点_购买物品_宿舍" in case.get("pipeline_override", {})}
+    for name in ("涂装设计草稿-宿舍商店", "武器设计草稿-宿舍商店"):
+        branches = cases[name]
+        assert branches.index("[JumpBack]打开宿舍_兜底") == branches.index("[JumpBack]打开宿舍") + 1, name
+
+
+def test_d13_guard_does_not_treat_the_sidebar_black_card_row_as_a_wrong_shop():
+    """2026-12-25 01:58 真机：已选中「宿舍币商店」且涂装设计草稿可购 1，左列表仍同时 OCR 到「黑卡商店」。
+
+    旧守卫把店名出现在列表里当成进错店，每 1.5 秒 Swipe 一次永不命中下一节点；真机帧里选中行是
+    「宿舍币商店」，应交给按选中底色判断的「在宿舍币商店中」，不能再保留这个无上限的误触发分支。
+    """
+    nodes = _load_nodes(PIPE)
+    assert "意外进入其他商店" not in nodes
+
+    buys = json.loads((ROOT / "tasks" / "购买物品.json").read_text(encoding="utf-8"))
+    cases = {case["name"]: case["pipeline_override"]["日常断点_购买物品_宿舍"]["next"]
+             for case in buys["option"]["选择物品"]["cases"]
+             if "日常断点_购买物品_宿舍" in case.get("pipeline_override", {})}
+    d13 = cases["涂装设计草稿-宿舍商店"]
+    assert d13[0] == "在宿舍币商店中"
+    assert not any("意外进入其他商店" in branch for branch in d13)
+
+
 def test_d14_monthly_sold_out_is_a_task_failure_not_a_false_success():
     """还可兑换 0：关框回主界面后让识别超时失败，不能自然结束或被记为购买成功。"""
     nodes = _load_nodes(PIPE)

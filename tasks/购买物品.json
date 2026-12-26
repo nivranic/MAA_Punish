@@ -35,13 +35,13 @@
                                 "daily_progress_key": "购买物品/涂装设计草稿-宿舍商店"
                             },
                             "next": [
-                                "[JumpBack]意外进入其他商店",
                                 "在宿舍币商店中",
                                 "[JumpBack]关闭奖励",
                                 "[JumpBack]选择宿舍币商店",
                                 "[JumpBack]宿舍币商店_列表回顶",
                                 "[JumpBack]打开宿舍商店",
-                                "[JumpBack]打开宿舍"
+                                "[JumpBack]打开宿舍",
+                                "[JumpBack]打开宿舍_兜底"
                             ]
                         },
                         "日常完成_购买物品_宿舍": {
@@ -70,7 +70,8 @@
                                 "[JumpBack]关闭奖励",
                                 "[JumpBack]打开遣测商店",
                                 "[JumpBack]打开宿舍商店",
-                                "[JumpBack]打开宿舍"
+                                "[JumpBack]打开宿舍",
+                                "[JumpBack]打开宿舍_兜底"
                             ]
                         },
                         "日常完成_购买物品_宿舍": {
