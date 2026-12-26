@@ -28,3 +28,17 @@ def test_the_anchor_still_ends_the_task_when_nothing_is_left_to_sweep():
     nodes = graph()
     assert nodes[ANCHOR]["next"] == ["返回主菜单"]
     assert nodes["打通诺曼复兴战条件2"]["next"] == ["日常完成_诺曼复兴战"]
+
+
+def test_no_sweep_fallback_does_not_depend_on_the_button_area_being_blank():
+    """2026-12-26: the new deep-hive panel leaks 「直达」 into the old inverse-OCR ROI."""
+    nodes = graph()
+    assert nodes["未解锁自动扫荡_无提示"]["next"] == [
+        "当前矿区清理完成",
+        "未解锁自动扫荡",
+        "扫荡作战",
+        "无自动扫荡",
+    ]
+    fallback = nodes["无自动扫荡"]
+    assert fallback["recognition"]["type"] == "DirectHit"
+    assert fallback["next"] == ["返回主菜单"]
