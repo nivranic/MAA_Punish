@@ -742,13 +742,13 @@ def test_battlefield_insufficient_serum_gate_reuses_the_auto_battle_button():
     done = battle["检查结果_战斗完成"]
     assert done["recognition"]["param"]["all_of"] == ["确定_文字"]
     # 2026-12-18 口径：拟战场域每次都实扣 30 血清，结算后要落账，一天只打一次。
-    # 落账节点要求已经回到大厅（主界面「战斗」节点命中），所以它排在 返回主菜单 之前，
-    # 但识别不过时仍然落到 返回主菜单，退出路径不变。
+    # 2026-12-21 真机：点确定后回到拟战场域关卡页而不是大厅，落账节点改为 DirectHit，
+    # 仍排在 返回主菜单 之前，退出路径不变。
     assert done["next"][:2] == ["日常完成_拟战场域", "返回主菜单"]
     mark = battle["日常完成_拟战场域"]
     assert mark["attach"]["daily_progress_key"] == "拟战场域"
     assert mark["action"]["param"]["custom_action"] == "DailyProgressMark"
-    assert mark["recognition"]["param"]["all_of"] == ["主界面_战斗节点"]
+    assert mark["recognition"] == {"type": "DirectHit", "param": {}}
     assert mark["next"] == ["返回主菜单"]
 
 

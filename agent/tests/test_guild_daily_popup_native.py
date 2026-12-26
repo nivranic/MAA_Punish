@@ -30,13 +30,13 @@ def test_guild_return_closes_delayed_login_before_confirming_home(tmp_path, lang
         def click(self, x, y):
             clicks.append((x, y))
             assert phase[0] == "popup"
-            assert (x, y) == (640, 10)
+            assert (x, y) == (640, 620)
             phase[0] = "home"
             return True
 
     class Page(CustomRecognition):
         def analyze(self, context, argv):
-            wanted = {"关闭公告": "popup", "检查主界面2": "home"}
+            wanted = {"关闭空白处提示弹窗": "popup", "检查主界面2": "home"}
             return (10, 10, 20, 20) if phase[0] == wanted.get(argv.node_name) else None
 
     Tasker.set_log_dir(tmp_path / "native")
@@ -55,7 +55,7 @@ def test_guild_return_closes_delayed_login_before_confirming_home(tmp_path, lang
     assert tasker.bind(resource, controller)
     override = {
         name: {"recognition": {"type": "Custom", "param": {"custom_recognition": "GuildDailyPopupPage"}}}
-        for name in ("关闭公告", "关闭拟真围剿通知", "月卡续期", "检查主界面2",
+        for name in ("关闭空白处提示弹窗", "关闭拟真围剿通知", "月卡续期", "检查主界面2",
                      "关闭奖励_指挥局", "返回", "返回_图标")
     }
     override["检查指定按钮"] = {
@@ -68,9 +68,9 @@ def test_guild_return_closes_delayed_login_before_confirming_home(tmp_path, lang
         job = tasker.post_task("检查指定按钮", override).wait()
         assert job.succeeded
         assert phase[0] == "home"
-        assert clicks == ([(640, 10)] if popup else [])
+        assert clicks == ([(640, 620)] if popup else [])
         names = [tasker.get_node_detail(node_id).name for node_id in job.get().node_id_list]
         assert names[-1] == "检查主界面2"
-        assert ("关闭点击空白弹窗" in names) is popup
+        assert ("关闭空白处提示弹窗" in names) is popup
     finally:
         stop_and_wait_idle(tasker)

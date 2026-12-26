@@ -16,12 +16,12 @@ from test_support.native_lifecycle import stop_and_wait_idle
     [
         (True, True, False, 0, True),
         (True, False, True, 1, True),
-        (True, False, False, 1, False),
+        (True, False, False, 6, False),
         (False, False, False, 0, False),
     ],
     ids=["visible", "clipped", "unavailable", "other-tab"],
 )
-def test_d14_searches_selected_dispatch_shelf_at_most_once(
+def test_d14_searches_selected_dispatch_shelf_with_bounded_swipes(
     tmp_path, selected, visible, revealed, swipes, click,
 ):
     class Shelf(MemoryController):
@@ -82,7 +82,7 @@ def test_d14_searches_selected_dispatch_shelf_at_most_once(
     try:
         job = tasker.post_task("日常断点_购买物品_宿舍", [option, fixtures]).wait()
         assert job.succeeded, job.get()
-        assert controller.swipes == [(900, 488, 607, 488, 1200)] * swipes
+        assert controller.swipes == [(1150, 488, 330, 488, 800)] * swipes
         assert len(controller.clicks) == int(click)
         if click:
             x, y = controller.clicks[0]
