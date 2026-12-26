@@ -313,7 +313,8 @@ def test_capture_roi_zones_records_joystick_offset(tmp_path, monkeypatch):
     for key, node, default in zones:
         box = tuple(default)
         if key == "joystick_zone":
-            box = (152, 442, 183, 184)
+            # 2026-12-24 真机布局界面：红色控制盘环的实际外框。
+            box = (141, 442, 183, 184)
         ctx.recognition_map[node] = SimpleNamespace(hit=True, box=box)
 
     path = tmp_path / "adb_zone_offset.json"
@@ -324,12 +325,33 @@ def test_capture_roi_zones_records_joystick_offset(tmp_path, monkeypatch):
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["joystick_zone"] == {
         "default": [95, 442, 183, 184],
-        "recognized": [152, 442, 183, 184],
-        "offset": [57, 0, 0, 0],
+        "recognized": [141, 442, 183, 184],
+        "offset": [46, 0, 0, 0],
         "hit": True,
     }
     assert all(data[key]["hit"] for key, _, _ in zones)
     assert "scanned_at" in data
+
+
+def test_adb_joystick_template_matches_the_red_layout_ring():
+    from pathlib import Path
+    from PIL import Image
+
+    image = Image.open(
+        Path(__file__).resolve().parents[2] / "resource/base/image/界面/控制盘区.png"
+    ).convert("RGB")
+    pixels = np.asarray(image).astype(int)
+    green_mask = (
+        (pixels[:, :, 0] < 100)
+        & (pixels[:, :, 1] > 180)
+        & (pixels[:, :, 2] < 100)
+    )
+    ring = ~green_mask
+    red_excess = pixels[:, :, 0] - pixels[:, :, 1]
+    assert int(ring.sum()) > 3000
+    # 布局界面显示的是红色控制盘环；旧白色环模板真机最高仅 0.399。
+    assert float(red_excess[ring].mean()) > 60
+    assert float(((red_excess > 60) & ring).sum()) / int(ring.sum()) > 0.5
 
 
 def test_adb_cache_without_joystick_zone_must_be_recollected(tmp_path, monkeypatch):
