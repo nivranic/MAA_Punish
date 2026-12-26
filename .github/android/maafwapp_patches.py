@@ -687,6 +687,25 @@ _PATCH_GH_PROXY = (
 PATCHES = PATCHES + _PATCH_GH_PROXY
 PATCHES += DEBUG_KEEP_AWAKE_PATCHES
 
+# 独立包在 PI profile 里钉了 update.mirrorchyanRid，构建期会写进 BuildConfig；
+# 上游测试原先假设该字段为空、只验证项目元数据。按构建实际优先级断言，通用构建仍走元数据。
+PATCHES += (
+    (
+        "app/src/test/java/com/aliothmoon/maafw/settings/SettingsViewModelTest.kt",
+        "import com.aliothmoon.maafw.R\n",
+        "import com.aliothmoon.maafw.BuildConfig\nimport com.aliothmoon.maafw.R\n",
+    ),
+    (
+        "app/src/test/java/com/aliothmoon/maafw/settings/SettingsViewModelTest.kt",
+        '        assertEquals("mirror-rid", verified.single().mirrorchyanRid)\n',
+        '''        assertEquals(
+            BuildConfig.MAFW_MIRRORCHYAN_RID.ifBlank { "mirror-rid" },
+            verified.single().mirrorchyanRid,
+        )
+''',
+    ),
+)
+
 from maafwapp_upgrade_patches import MAIN_DROPPED_OLD, MAIN_UPGRADE_PATCHES, without_old
 
 PATCHES = without_old(PATCHES, MAIN_DROPPED_OLD) + MAIN_UPGRADE_PATCHES
