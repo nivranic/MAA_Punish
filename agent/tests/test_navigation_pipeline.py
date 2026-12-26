@@ -74,6 +74,44 @@ def test_startup_returns_from_confirmed_guild_page_before_waiting_or_relaunching
     assert node["post_delay"] == 1500
 
 
+def test_startup_returns_from_external_browser_before_waiting_or_relaunching():
+    startup = jsonc.loads((PIPELINE / "Start_up.jsonc").read_text(encoding="utf-8"))
+    branches = startup["启动"]["next"]
+    back = "[JumpBack]启动_外部浏览器返回"
+    relaunch = "[JumpBack]启动_外部浏览器_重新打开游戏"
+    assert branches.index(back) < branches.index(relaunch)
+    assert branches.index(back) < branches.index("[JumpBack]打开应用")
+    assert branches.index(back) < branches.index("[JumpBack]计数器")
+
+    node = startup["启动_外部浏览器返回"]
+    assert node["max_hit"] == 3
+    assert node["recognition"] == {
+        "type": "And",
+        "param": {
+            "all_of": [
+                "启动_外部浏览器_搜索框",
+                "启动_外部浏览器_游戏搜索词",
+            ]
+        },
+    }
+    assert node["action"] == {"type": "ClickKey", "param": {"key": 4}}
+    assert node["post_delay"] == 2000
+    assert startup["启动_外部浏览器_搜索框"]["recognition"] == {
+        "type": "OCR",
+        "param": {"roi": [720, 230, 220, 100], "expected": "^搜索$"},
+    }
+    assert startup["启动_外部浏览器_游戏搜索词"]["recognition"] == {
+        "type": "OCR",
+        "param": {"roi": [220, 230, 520, 120], "expected": "战双帕弥什"},
+    }
+    fallback = startup["启动_外部浏览器_重新打开游戏"]
+    assert fallback["max_hit"] == 1
+    assert fallback["action"] == {
+        "type": "StartApp",
+        "param": {"package": "com.kurogame.haru.hero/com.haru.herousdk.SplashActivity"},
+    }
+
+
 @pytest.mark.parametrize(
     ("matched_nodes", "expected"),
     [
@@ -197,6 +235,19 @@ def test_preset_flow_reads_members_before_use():
     assert read["action"] == {"type": "Custom", "param": {"custom_action": "PresetTeamRoster"}}
     assert read["next"] == ["使用预设"]
     assert roles["使用预设"]["next"] == ["[JumpBack]更换辅助机", "作战开始"]
+
+
+def test_shared_preset_scroll_waits_for_the_list_to_stop_before_recognizing():
+    roles = jsonc.loads((PIPELINE / "Role_Selection.jsonc").read_text(encoding="utf-8"))
+    scroll = roles["滑动预设"]
+    swipe = scroll["action"]
+    # 2026-12-25 真机：快扫后的惯性把「冰power」从 y=378 滚到 y=312；OCR 仍按旧坐标点击，
+    # 结果选中了滚到该坐标的空编队8。慢拖并等左列表冻结后才允许回到「切换预设」重新识别。
+    assert swipe["type"] == "Swipe"
+    assert swipe["param"]["duration"] >= 1000 and swipe["param"]["end_hold"] >= 300
+    freeze = scroll["post_wait_freezes"]
+    assert freeze["time"] == 500 and freeze["timeout"] >= 8000
+    assert freeze["target"] == [14, 100, 293, 551]
 
 
 @pytest.mark.parametrize(

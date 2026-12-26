@@ -19,6 +19,8 @@
             "[JumpBack]进入游戏",
             "[JumpBack]进入游戏_云战双",
             "[JumpBack]启动_点击确定弹窗",
+            "[JumpBack]启动_外部浏览器返回",
+            "[JumpBack]启动_外部浏览器_重新打开游戏",
             "[JumpBack]更新中",
             "[JumpBack]关闭公告",
             "[JumpBack]返回主菜单",
@@ -457,6 +459,75 @@
             "确定",
             "空任务"
         ]
+    },
+    // 2026-12-24 真机：进入游戏点击更新弹窗的确定后，游戏自行用 ACTION_VIEW
+    // 打开 7 周年活动链接，vivo 浏览器盖住虚拟屏；游戏仍在后方存活，但旧启动链
+    // 只能反复命中计数器。先按返回键退出浏览器，仍不退出时再走 StartApp 拉回游戏。
+    "启动_外部浏览器返回": {
+        "max_hit": 3,
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "启动_外部浏览器_搜索框",
+                    "启动_外部浏览器_游戏搜索词"
+                ]
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": 4
+            }
+        },
+        "post_delay": 2000
+    },
+    "启动_外部浏览器_搜索框": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    720,
+                    230,
+                    220,
+                    100
+                ],
+                "expected": "^搜索$"
+            }
+        }
+    },
+    "启动_外部浏览器_游戏搜索词": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    220,
+                    230,
+                    520,
+                    120
+                ],
+                "expected": "战双帕弥什"
+            }
+        }
+    },
+    "启动_外部浏览器_重新打开游戏": {
+        "max_hit": 1,
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": [
+                    "启动_外部浏览器_搜索框",
+                    "启动_外部浏览器_游戏搜索词"
+                ]
+            }
+        },
+        "action": {
+            "type": "StartApp",
+            "param": {
+                "package": "com.kurogame.haru.hero/com.haru.herousdk.SplashActivity"
+            }
+        },
+        "post_delay": 3000
     },
     "进入游戏_云战双_文字": {
         "recognition": {
