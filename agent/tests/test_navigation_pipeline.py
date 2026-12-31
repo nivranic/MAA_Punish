@@ -64,7 +64,8 @@ def test_startup_returns_from_confirmed_guild_page_before_waiting_or_relaunching
     recovery = "[JumpBack]启动_从指挥局返回"
     assert branches.index("[JumpBack]返回主菜单") < branches.index(recovery)
     assert branches.index(recovery) < branches.index("[JumpBack]打开应用")
-    assert branches.index(recovery) < branches.index("[JumpBack]计数器")
+    # v3.14.23 移除了 启动.next 里的 计数器/重启任务 轮询及节点。
+    assert "[JumpBack]计数器" not in branches and "[JumpBack]重启任务" not in branches
     node = startup["启动_从指挥局返回"]
     assert node["recognition"] == {
         "type": "And",
@@ -81,7 +82,7 @@ def test_startup_returns_from_external_browser_before_waiting_or_relaunching():
     relaunch = "[JumpBack]启动_外部浏览器_重新打开游戏"
     assert branches.index(back) < branches.index(relaunch)
     assert branches.index(back) < branches.index("[JumpBack]打开应用")
-    assert branches.index(back) < branches.index("[JumpBack]计数器")
+    assert "[JumpBack]计数器" not in branches and "[JumpBack]重启任务" not in branches
 
     node = startup["启动_外部浏览器返回"]
     assert node["max_hit"] == 3
@@ -521,8 +522,10 @@ def test_mapping_cold_entry_requires_its_own_path_before_shared_start():
     assert cold["on_error"] == ["作战启动_终止"]
     # No page-level guessing from the shared start button: the cold entry has to
     # walk its own path (开始挑战 → map gate → 结算) instead of tapping 作战开始.
-    assert "[JumpBack]作战开始" not in cold["next"]
-    assert {"[JumpBack]开始挑战", "[JumpBack]成员整备"} <= set(cold["next"])
+    assert "历战_开始本轮" in cold["next"]
+    round_start = mapping["历战_开始本轮"]
+    assert "[JumpBack]作战开始" not in round_start["next"]
+    assert {"开始挑战", "[JumpBack]成员整备"} <= set(round_start["next"])
     assert "[JumpBack]作战开始" in mapping["开始挑战"]["next"]
     assert mapping["成员整备"]["next"] == ["历战映射_成员整备作战接续"]
     assert mapping["历战映射_成员整备作战接续"]["recognition"]["param"]["all_of"] == ["清除队伍"]
@@ -616,6 +619,8 @@ def test_native_mapping_combat_failure_recovers_only_known_pages(tmp_path, page)
     Tasker.set_save_on_error(False)
     resource, controller, tasker = Resource(), MemoryController(), Tasker()
     assert resource.post_bundle(PIPELINE.parent).wait().succeeded
+    from action.basics.Post_Stop import PostStop
+    assert resource.register_custom_action("PostStop", PostStop())
     assert resource.register_custom_recognition("MappingRecoveryPage", Page())
     assert resource.register_custom_action("MappingRecoveryAction", Act())
     assert controller.post_connection().wait().succeeded
@@ -639,7 +644,11 @@ def test_native_mapping_combat_failure_recovers_only_known_pages(tmp_path, page)
     override["任务失败优雅退出"] = {"timeout": 300, "rate_limit": 0}
     try:
         job = tasker.post_task("MappingFailureProbe", override).wait()
-        assert job.succeeded
+        names = [tasker.get_node_detail(node_id).name for node_id in job.get().node_id_list]
+        # 未知页走 任务失败优雅退出 → 停止任务（v3.14.23 起为 Custom/PostStop 主动停任务），
+        # 原生任务以停止结束；已知页面仍能正常收尾成功。
+        assert job.succeeded is (page != "unknown"), (job.status, names)
+        assert job.status.cancelled is (page == "unknown")
         expected_actions = {
             "settlement": ["战斗失败_历战", "历战映射_异常结算", "返回主菜单"],
             "battle": ["历战映射_异常暂停", "历战映射_异常撤退", "历战映射_异常确定",
@@ -647,7 +656,6 @@ def test_native_mapping_combat_failure_recovers_only_known_pages(tmp_path, page)
             "unknown": [],
         }
         assert actions == expected_actions[page]
-        names = [tasker.get_node_detail(node_id).name for node_id in job.get().node_id_list]
         assert "历战映射_异常收尾" in names
         assert ("任务失败优雅退出" in names) is (page == "unknown")
     finally:
@@ -878,7 +886,7 @@ def test_startup_item_detail_and_signin_page_are_closed_before_the_blank_tap():
         assert x <= bx and y <= by and x + w >= bx + bw and y + h >= by + bh
 
     mapping = jsonc.loads((PIPELINE / "HighRankMapping.jsonc").read_text(encoding="utf-8"))
-    for node in ("日常断点_历战映射", "开始挑战"):
+    for node in ("历战_开始本轮", "开始挑战"):
         nexts = mapping[node]["next"]
         assert nexts.index("[JumpBack]意外点击_物品详情") < nexts.index("[JumpBack]关闭空白处提示弹窗")
     battle_start = mapping["历战映射_作战开始"]["next"]

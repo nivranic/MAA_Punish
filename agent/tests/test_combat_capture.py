@@ -19,7 +19,7 @@ from action.combat.roles.aeternion import Aeternion
 from action.combat.roles.arete import Arete
 from action.combat.roles.dirge import Dirge
 from action.combat.roles.lacrimosa import Lacrimosa
-from test_support.fakes import FakeContext, FakeController, make_hit
+from test_support.fakes import FakeContext, FakeController, make_hit, make_qte_hit
 
 
 def _image() -> np.ndarray:
@@ -187,7 +187,7 @@ def test_switch_failure_after_first_click_stops_followup_input(monkeypatch):
         _ScreenshotJob(image=_image()),  # Fresh warning before the first QTE.
         _ScreenshotJob(image=_image(), succeeded=False),
     )
-    combat.context.recognition_map["切换红色QTE"] = make_hit()
+    combat.context.recognition_map["识别QTE"] = make_qte_hit((0, (100, 200, 40, 40)))
     monkeypatch.setattr(switch, "is_switch_arrived", lambda *_: False)
     attacks = []
     with pytest.raises(CombatCaptureError):

@@ -167,7 +167,7 @@ def test_overlay_on_qte_frame_preempts_qte_and_first_role_binding(monkeypatch):
     recognize = fight.recognize
 
     def fail_exit_qte(entry, image, pipeline_override=None):
-        if int(image[0, 0, 0]) == 4 and entry in ("切换红色QTE", "切换黄色QTE", "切换蓝色QTE"):
+        if int(image[0, 0, 0]) == 4 and entry == "识别QTE":
             raise RuntimeError("QTE recognition ran on the newly captured exit")
         return recognize(entry, image, pipeline_override)
 
@@ -210,7 +210,7 @@ def test_normal_hud_still_assists_role_scan_and_enters_combat(monkeypatch):
     outcome = fight.run()
     assert fight.actions == [(step, "攻击") for step in (2, 3, 5, 6, 7, 8)]
     assert [step for step, entry in fight.recognitions if entry == ROLE] == [1, 4]
-    assert (4, "切换红色QTE") in fight.recognitions
+    assert (4, "识别QTE") in fight.recognitions
     assert fight.performed == ["GeneralFight"] and len(outcome.role_bindings) == 1
     assert outcome.exit_reason == "outer_interface"
 

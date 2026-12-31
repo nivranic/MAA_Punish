@@ -9,10 +9,11 @@ import pytest
 from action.combat.core.provider import CombatCheck
 from action.combat.core.session import CombatTask
 from action.combat.core.team import TeamSnapshot
+from action.combat.qte import COLOR_TO_SKILL_CLASS
 from action.combat.roles import inverse_crown as module
 from action.combat.roles.aegis import Aegis
 from action.combat.roles.inverse_crown import InverseCrown
-from test_support.fakes import FakeContext, FakeJob, make_hit, make_miss
+from test_support.fakes import FakeContext, FakeJob, make_hit, make_miss, make_qte_hit
 
 
 class QteFight:
@@ -68,12 +69,11 @@ class QteFight:
         return FakeJob(image=np.full((2, 2, 3), number, dtype=np.uint8))
 
     def recognize(self, name, image, pipeline_override=None):
-        if name in ("释放红色QTE", "释放黄色QTE", "释放蓝色QTE"):
-            node_for = {"R": "释放红色QTE", "Y": "释放黄色QTE", "B": "释放蓝色QTE"}
-            if self.qte_ready and name == node_for[self.qte_ready]:
-                hit = make_hit()
-                hit.best_result.box = (1100, 100, 120, 120)
-                return hit
+        if name == "识别QTE":
+            if self.qte_ready:
+                return make_qte_hit(
+                    (COLOR_TO_SKILL_CLASS[self.qte_ready], (1100, 100, 120, 120))
+                )
             return make_miss()
         assert name == "自动闪避"
         self.warning_frames.append(image)

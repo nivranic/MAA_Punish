@@ -6,7 +6,6 @@
         "角色缓存刷新时间",
         "多账号缓存",
         "自定义键位",
-        "启动重试次数",
         "战斗换人"
     ],
     "option": {
@@ -985,27 +984,6 @@
                             "key": "{辅助机.primary}"
                         }
                     }
-                }
-            }
-        },
-        "启动重试次数": {
-            "label": "$option.启动重试次数.label",
-            "description": "$option.启动重试次数.description",
-            "type": "input",
-            "inputs": [
-                {
-                    "name": "最大重试次数",
-                    "label": "$input.启动重试次数.最大重试次数.label",
-                    "description": "$input.启动重试次数.最大重试次数.description",
-                    "default": "60",
-                    "pipeline_type": "int",
-                    "verify": "^\\d+$",
-                    "pattern_msg": "$input.启动重试次数.最大重试次数.pattern_msg"
-                }
-            ],
-            "pipeline_override": {
-                "计数器": {
-                    "max_hit": "{最大重试次数}"
                 }
             }
         },

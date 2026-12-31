@@ -83,7 +83,8 @@ def test_startup_leaves_only_confirmed_matrix_partner(tmp_path, language, start,
             for x, y in clicks[:-1]:
                 assert 130 <= x < 190 and 20 <= y < 60
             x, y, w, h = home_region
-            assert clicks[-1] == (x + w, y + h // 2)
+            # 返回主菜单 / 返回主菜单_reco 的 ClickAnchor right 自 v3.14.23 起带 x=-20。
+            assert clicks[-1] == (x + w - 20, y + h // 2)
     finally:
         watchdog.cancel()
         watchdog.join()
@@ -108,7 +109,7 @@ def test_startup_returns_from_matrix_formation_without_recruiting(tmp_path, lang
             if box is not None:
                 bx, by, width, height = box
                 if page == "menu":
-                    expected = (x, y) == (bx + width, by + height // 2)
+                    expected = (x, y) == (bx + width - 20, by + height // 2)
                 else:
                     expected = bx <= x < bx + width and by <= y < by + height
             else:

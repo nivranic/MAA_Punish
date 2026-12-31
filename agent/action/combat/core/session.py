@@ -32,8 +32,8 @@ from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-from action.combat.capture import FrameMetadata, capture_frame
 from action.combat.actions.battle_snapshot import BattleSnapshot
+from action.combat.capture import FrameMetadata, capture_frame
 from action.combat.input_control import CombatInputError
 from action.combat.config.inverse_crown_profile import (
     InverseCrownProfile,
@@ -69,6 +69,7 @@ from action.combat.core.team import (
     GENERIC_CLS_NAME, TEAM_COLORS, TeamSnapshot, load_confirmed_role_names,
     load_team_roster_from_context, role_display_name_to_cls,
 )
+from action.combat.qte import QteFrame
 from action.combat.timing import active_delay
 from action.combat.telemetry import CombatTelemetry
 from action.combat.config.LoadSetting import ROLE_ACTIONS
@@ -256,6 +257,7 @@ class CombatTask:
         # 轮切逆冕零血后读回正血，说明可能已自动交给队友；下一拍必须重新认人。
         self._rotation_handoff_pending = False
         self.frame: Any | None = None
+        self.qte_frame: QteFrame | None = None
 
         self.team: TeamSnapshot | None = None
         self.roles: dict[str, BaseRole] = {}
@@ -277,6 +279,9 @@ class CombatTask:
         self._ui_lost_frame_saved = False
         self._r3_living_identity: tuple[str, int, float] | None = None
         self.current_field_since: float = 0.0
+        # 闪避键跟踪：本场见过之后，由主循环每拍刷新；供轮切必杀确认判断演出是否结束。
+        self._dodge_button_seen = False
+        self._dodge_missing_ticks = 0
 
         self._logger_component = LoggerComponent(__name__)
         self.logger = self._logger_component.logger
@@ -296,6 +301,11 @@ class CombatTask:
         if not self._in_combat or self.combat_ui_visible or self._combat_ui_missing_since is None:
             return 0.0
         return max(0.0, time.monotonic() - self._combat_ui_missing_since)
+
+    @property
+    def dodge_button_missing(self) -> bool:
+        """本场见过闪避键，但主循环最近一帧未见。"""
+        return self._dodge_button_seen and self._dodge_missing_ticks > 0
 
     def combat_once(self, *, from_preparation: bool = False) -> None:
         """执行一次完整战斗流程。"""
@@ -1264,7 +1274,7 @@ class CombatTask:
         if image is None:
             return False
 
-        if not is_dodge_button_visible(self.context, image):
+        if not self._observe_dodge_button(image):
             if protected:
                 if self.inverse_crown_profile.loop_active:
                     return self._defer_ordinary_identity_unknown(role)
@@ -1390,6 +1400,16 @@ class CombatTask:
     def refresh_field_role_on_idle(self, role: BaseRole) -> bool:
         """兼容旧名，等同 ``refresh_field_role``。"""
         return self.refresh_field_role(role)
+
+    def _observe_dodge_button(self, image: Any) -> bool:
+        """记录一帧闪避键可见性：本场见过后，未见就累计缺失拍数。"""
+        visible = image is not None and is_dodge_button_visible(self.context, image)
+        if visible:
+            self._dodge_button_seen = True
+            self._dodge_missing_ticks = 0
+        elif self._dodge_button_seen:
+            self._dodge_missing_ticks += 1
+        return visible
 
     def load_team(self) -> bool:
         """进战识别当前角色，仅调用一次。"""
@@ -1964,6 +1984,7 @@ class CombatTask:
         self.combat_ui_visible = False
         self._combat_ui_missing_since = None
         self.frame = None
+        self.qte_frame = None
         self.team = None
         self.roles = {}
         self.current_role_name = ""
@@ -1990,6 +2011,8 @@ class CombatTask:
         self.current_field_since = 0.0
         self._hp_zero_since = None
         self._rotation_handoff_pending = False
+        self._dodge_button_seen = False
+        self._dodge_missing_ticks = 0
         self.field.reset()
         if log_end:
             reason = self.out_of_combat_reason or "unknown"

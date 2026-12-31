@@ -9,7 +9,7 @@ import pytest
 from action.combat.core.provider import CombatCheck, ExplicitTeamEntryError
 from action.combat.core.team import GENERIC_CLS_NAME, TEAM_ROSTER_NODE
 
-from test_support.fakes import FakeContext, make_hit
+from test_support.fakes import FakeContext, make_hit, make_qte_hit
 
 
 @dataclass
@@ -131,12 +131,12 @@ class TestDetectTeamByEntryQte:
         assert snap.Y == GENERIC_CLS_NAME
         assert snap.current == "R"
 
-    @pytest.mark.parametrize("red_node", ["切换红色QTE", "释放红色QTE"], ids=["ordinary", "ready"])
-    def test_named_blue_starter_keeps_the_red_bench_slot(self, monkeypatch, red_node):
+    @pytest.mark.parametrize("red_class", [0, 1], ids=["ordinary", "ready"])
+    def test_named_blue_starter_keeps_the_red_bench_slot(self, monkeypatch, red_class):
         check = CombatCheck()
         context = FakeContext(
             node_data={TEAM_ROSTER_NODE: {"attach": _EXPLICIT_BLUE_ROSTER}},
-            recognition_map={red_node: make_hit()},
+            recognition_map={"识别QTE": make_qte_hit((red_class, (100, 200, 40, 40)))},
         )
         combat = _FakeCombat()
         acquisitions = []
@@ -169,26 +169,30 @@ class TestDetectTeamByEntryQte:
         assert acquisitions == [combat.frame]
         assert not context.actions and not context.tasker.controller.clicks
 
-        switch_colors = ["R"] if red_node == "切换红色QTE" else []
+        switch_colors = ["R"] if red_class == 0 else []
         assert check.detect_qte_colors(context, combat) == switch_colors
 
-    @pytest.mark.parametrize("current,actual,bench_nodes", [
-        ("R", ("逆冕", "InverseCrown"), ("切换蓝色QTE",)),
-        ("B", ("霁梦", "InverseCrown"), ("切换红色QTE",)),
-        ("B", ("未知", GENERIC_CLS_NAME), ("切换红色QTE",)),
-        ("B", ("逆冕", "InverseCrown"), ("切换红色QTE", "释放蓝色QTE")),
-        ("B", ("逆冕", "InverseCrown"), ("切换红色QTE", "切换黄色QTE")),
+    @pytest.mark.parametrize("current,actual,bench_classes", [
+        ("R", ("逆冕", "InverseCrown"), (4,)),
+        ("B", ("霁梦", "InverseCrown"), (0,)),
+        ("B", ("未知", GENERIC_CLS_NAME), (0,)),
+        ("B", ("逆冕", "InverseCrown"), (0, 5)),
+        ("B", ("逆冕", "InverseCrown"), (0, 2)),
         ("B", ("逆冕", "InverseCrown"), ()),
     ], ids=["wrong-actor", "wrong-name-with-same-class", "unknown-actor", "current-on-bench",
             "extra-bench", "missing-bench"])
     def test_explicit_starter_rejects_conflicting_or_missing_hud_evidence(
-        self, monkeypatch, current, actual, bench_nodes,
+        self, monkeypatch, current, actual, bench_classes,
     ):
         check = CombatCheck()
         attach = {**_EXPLICIT_BLUE_ROSTER, "current": current}
+        recognition_map = (
+            {"识别QTE": make_qte_hit(*[(index, (100, 200, 40, 40)) for index in bench_classes])}
+            if bench_classes else {}
+        )
         context = FakeContext(
             node_data={TEAM_ROSTER_NODE: {"attach": attach}},
-            recognition_map={node: make_hit() for node in bench_nodes},
+            recognition_map=recognition_map,
         )
         combat = _FakeCombat()
 

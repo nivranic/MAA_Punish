@@ -37,17 +37,18 @@ def task():
 
 
 def test_switch_runs_once_from_main_before_opening_battle_and_first_challenge():
-    branches = mapping()["日常断点_历战映射"]["next"]
+    assert "历战_开始本轮" in mapping()["日常断点_历战映射"]["next"]
+    branches = mapping()["历战_开始本轮"]["next"]
     # 2026-12-23 v7.0.0：预设入口只在主界面侧栏→编队。必须先于打开战斗（Custom 在主界面也会命中）
     # 和入口页的开始挑战；每次任务只命中一次，沿用当前队伍时由选项覆盖 max_hit=0 整段跳过。
     assert mapping()[SWITCH]["max_hit"] == 1
     assert branches.index(f"[JumpBack]{SWITCH}") < branches.index("[JumpBack]打开战斗")
-    assert branches.index(f"[JumpBack]{SWITCH}") < branches.index("[JumpBack]开始挑战")
+    assert branches.index(f"[JumpBack]{SWITCH}") < branches.index("开始挑战")
     assert branches.index("[JumpBack]打开历战映射") < branches.index("识别历战分数")
 
 
 def test_eliminated_member_settles_the_run_before_the_preset_is_switched():
-    branches = mapping()["日常断点_历战映射"]["next"]
+    branches = mapping()["历战_开始本轮"]["next"]
     # 12-08 22:41 真机：一轮进行到 6/15、两名成员「淘汰」时再起任务，点小队区进不了整备页，任务优雅退出。
     # 带着淘汰成员续打必败（12-09 00:06、12-11 12:13 与 12:14），用户 12-09 定：有淘汰就先结算、从头开一轮。
     # 认到「淘汰」的分支排在切预设前面，结算完回到调度表再切预设。
@@ -284,6 +285,7 @@ def _engine(tmp_path, clicks, published, *, with_task_placeholder=True, **extra)
 
     override = {
         "日常断点_历战映射": {**HIT, "timeout": 300, **FAST},
+        "历战_开始本轮": {"timeout": 300, **FAST},
         # 合并 main 的全局 UID 闸（UID.jsonc，2fb4223d/d292dca4）：它在入口 next
         # 首位，离线回放没有真 UID 可读。只禁用这一个节点、生产 next 结构不动；
         # UID 模块契约由 test_uid_module.py 单独保证。
@@ -314,9 +316,9 @@ def _engine(tmp_path, clicks, published, *, with_task_placeholder=True, **extra)
 def test_real_engine_switches_once_then_returns_to_the_dispatcher(tmp_path):
     clicks, published = [], []
     names = _engine(tmp_path, clicks, published)
-    assert names == ["日常断点_历战映射", SWITCH, "历战映射_编队菜单", "历战映射_选择预设",
-                     "历战映射_预设选择确认", "历战映射_记录预设名单", "历战映射_预设返回",
-                     "开始挑战", "作战启动_终止"]
+    assert names == ["日常断点_历战映射", "历战_开始本轮", SWITCH, "历战映射_编队菜单",
+                     "历战映射_选择预设", "历战映射_预设选择确认", "历战映射_记录预设名单",
+                     "历战映射_预设返回", "开始挑战"]
     # 主界面右侧圆钮、展开侧栏编队、预设行、预设页返回；「开始挑战」这里只记录不点。
     assert clicks == [(1195, 458), (867, 188), (189, 321), (80, 32)]
     # 空白帧上没有成员卡：发布的是通用占位，不声明首发（名单里原本就没有 current 键）。
@@ -327,7 +329,7 @@ def test_real_engine_switches_once_then_returns_to_the_dispatcher(tmp_path):
 def test_real_engine_skips_the_whole_step_when_max_hit_is_zero(tmp_path):
     clicks, published = [], []
     names = _engine(tmp_path, clicks, published, **{SWITCH: {**HIT, **FAST, "max_hit": 0}})
-    assert names == ["日常断点_历战映射", "开始挑战", "作战启动_终止"]
+    assert names == ["日常断点_历战映射", "历战_开始本轮", "开始挑战"]
     assert clicks == []
     # 没切预设就没人发布名单：「开始挑战」看到的是任务自带的静态占位，没有实名。
     assert published == [{"R": "GeneralFight", "B": "GeneralFight", "Y": "GeneralFight"}]
@@ -342,9 +344,9 @@ def test_real_engine_settles_an_eliminated_run_then_switches_the_preset(tmp_path
         PROCEED: {**HIT, **FAST, "action": {"type": "Click", "param": {"target": [1029, 626]}}},
     })
     # 结算、确定、继续，然后才回到调度表从主界面切预设；「开始挑战」看到的是预设发布的名单。
-    assert names == ["日常断点_历战映射", SETTLE, CONFIRM, PROCEED, SWITCH, "历战映射_编队菜单",
-                     "历战映射_选择预设", "历战映射_预设选择确认", "历战映射_记录预设名单",
-                     "历战映射_预设返回", "开始挑战", "作战启动_终止"]
+    assert names == ["日常断点_历战映射", "历战_开始本轮", SETTLE, CONFIRM, PROCEED, SWITCH,
+                     "历战映射_编队菜单", "历战映射_选择预设", "历战映射_预设选择确认",
+                     "历战映射_记录预设名单", "历战映射_预设返回", "开始挑战"]
     assert clicks == [(1068, 142), (818, 514), (1029, 626), (1195, 458), (867, 188), (189, 321),
                       (80, 32)]
 
@@ -357,7 +359,7 @@ def test_real_engine_stops_instead_of_fighting_with_an_eliminated_squad(tmp_path
         # 保留生产里的 OCR：空白帧上永远认不到确认框。调度表按生产的 5 秒等，确认框只等结算节点自己的时长。
         "日常断点_历战映射": {**HIT, **FAST, "timeout": 5000},
     })
-    assert names[:3] == ["日常断点_历战映射", SETTLE, "作战启动_终止"]
+    assert names[:4] == ["日常断点_历战映射", "历战_开始本轮", SETTLE, "作战启动_终止"]
     assert clicks[0] == (1068, 142)
 
 

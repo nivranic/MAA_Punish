@@ -12,7 +12,7 @@ from action.combat.actions.assist_state import AssistReleaseTracker
 from action.combat.config.inverse_crown_profile import InverseCrownUnavailable
 from action.combat.roles import inverse_crown as module
 from action.combat.roles.inverse_crown import InverseCrown
-from test_support.fakes import FakeClock, FakeContext, make_hit, make_miss
+from test_support.fakes import FakeClock, FakeContext, make_hit, make_miss, make_qte_hit
 
 
 @pytest.fixture
@@ -87,9 +87,7 @@ def test_confirmed_ready_enters_protected_cast_even_at_deadline(inverse_skill, a
     assert context.actions == ["长按技能"]
     assert role._skill_sub == "finish" and combat.is_observation_protected()
 
-    ready = make_hit()
-    ready.best_result.box = (1100, 100, 120, 120)
-    context.recognition_map["释放蓝色QTE"] = ready
+    context.recognition_map["识别QTE"] = make_qte_hit((5, (1100, 100, 120, 120)))
     role.do_perform()
     assert context.actions == ["长按技能", "辅助机"]
     assert len(context.tasker.controller.clicks) == 1
@@ -435,9 +433,7 @@ def test_hold_exception_propagates_without_empty_observation(inverse_skill, monk
 def test_post_ult_qte_rearms_each_skill_cycle(inverse_skill):
     """循环标记按新机会更新：同场第二个大招周期重发后置 QTE（方案 3 章 69 行点名缺口）。"""
     context, _, role, _ = inverse_skill
-    result = make_hit()
-    result.best_result.box = (1100, 100, 120, 120)
-    context.recognition_map["释放蓝色QTE"] = result
+    context.recognition_map["识别QTE"] = make_qte_hit((5, (1100, 100, 120, 120)))
     role._enter_skill(switch_after=False)
     role._finish_skill()
     assert role._post_ult_qte_used

@@ -34,8 +34,9 @@ from typing import TYPE_CHECKING, Any
 from action.combat.capture import capture_frame
 from action.combat.core.role_detect import is_cls_on_field, is_switch_arrived
 from action.combat.core.team import GENERIC_CLS_NAME, TEAM_COLORS, TeamSnapshot
-from action.combat.timing import active_delay
+from action.combat.qte import QteFrame, detect_qte
 from action.combat.reactive_dodge import auto_dodge
+from action.combat.timing import active_delay
 
 if TYPE_CHECKING:
     from maa.context import Context
@@ -43,35 +44,6 @@ if TYPE_CHECKING:
     from action.combat.core.session import CombatTask
 
 logger = logging.getLogger(__name__)
-
-# QTE.onnx 标签：
-#   0 red_qte / 1 red_qte_ready   —— 换人 vs 放 QTE 技能
-#   2 yellow_qte / 3 yellow_qte_ready
-#   4 blue_qte / 5 blue_qte_ready
-# 切人只匹配 *_qte；*_qte_ready 用于释放 QTE 技能。
-COLOR_TO_SWITCH_CLASS: dict[str, int] = {
-    "R": 0,
-    "Y": 2,
-    "B": 4,
-}
-
-COLOR_TO_SKILL_CLASS: dict[str, int] = {
-    "R": 1,
-    "Y": 3,
-    "B": 5,
-}
-
-COLOR_TO_QTE_NODE: dict[str, str] = {
-    "R": "切换红色QTE",
-    "B": "切换蓝色QTE",
-    "Y": "切换黄色QTE",
-}
-
-COLOR_TO_LOWCODE_NODE: dict[str, str] = {
-    "R": "切换红",
-    "Y": "切换黄",
-    "B": "切换蓝",
-}
 
 _CLICK_QTE_MAX_LOOPS = 100
 _DEFAULT_VERIFY_TIMEOUT = 12.0
@@ -134,57 +106,34 @@ def _box_center(box: Any) -> tuple[int, int]:
 def _click_box(context: Context, box: Any) -> None:
     x, y = _box_center(box)
     context.tasker.controller.post_click(x, y).wait()
-
-
-def _recognize_qte(
-    context: Context, color: str, image: Any | None
-) -> Any | None:
-    node = COLOR_TO_QTE_NODE.get(color.upper())
-    if not node:
-        return None
-    if image is None:
-        image = capture_frame(context)
-    result = context.run_recognition(node, image)
-    if result and result.hit and result.best_result:
-        return result
-    return None
-
-
 def detect_visible_team_colors(
     context: Context, image: Any | None = None, colors: list[str] | None = None
 ) -> list[str]:
     """
     扫描当前可见的换人 QTE，返回 R/B/Y 列表（按屏幕 y 从上到下）。
 
-    ``colors``：只看这些色位。每看一个色位要跑一次 QTE 模型，真机上一次 0.3–1.4 秒。
+    ``colors``：只看这些色位。识别用共享的「识别QTE」节点，一次推理覆盖所有色位。
     """
     if image is None:
         image = capture_frame(context)
 
-    candidates: list[tuple[float, str]] = []
-    for color in (COLOR_TO_QTE_NODE if colors is None else colors):
-        node = COLOR_TO_QTE_NODE.get(color.upper())
-        if not node:
-            continue
-        result = context.run_recognition(node, image)
-        if result and result.hit and result.best_result:
-            box = result.best_result.box  # type: ignore[attr-defined]
-            center_y = box[1] + box[3] / 2
-            candidates.append((center_y, color))
-
-    candidates.sort(key=lambda item: item[0])
-    return [color for _, color in candidates]
+    visible = detect_qte(context, image).visible_colors()
+    if colors is None:
+        return visible
+    wanted = {color.upper() for color in colors}
+    return [color for color in visible if color in wanted]
 
 
 def click_qte_by_color(
     context: Context, color: str, image: Any | None = None, *, burst: int = 1
 ) -> bool:
     """按色位持续点击 QTE 换人区（QTE.onnx），默认可连点 burst 次。"""
-    result = _recognize_qte(context, color, image)
-    if not result:
+    if image is None:
+        image = capture_frame(context)
+    target = detect_qte(context, image).switch_target(color)
+    if target is None:
         return False
-
-    box = result.best_result.box  # type: ignore[attr-defined]
+    box = target.box
     for _ in range(max(1, burst)):
         _click_box(context, box)
     return True
@@ -211,6 +160,8 @@ def attempt_switch_to_color(
     color: str,
     target_cls: str,
     *,
+    selection_frame: Any = None,
+    selection_qte: QteFrame | None = None,
     attacker_callback: Callable[[], Any] | None = None,
     verify_timeout: float = _DEFAULT_VERIFY_TIMEOUT,
     poll_interval: float = _DEFAULT_VERIFY_POLL,
@@ -247,25 +198,25 @@ def attempt_switch_to_color(
         verify_timeout,
     )
 
-    image = capture_frame(context, combat)
+    image = selection_frame if selection_frame is not None else capture_frame(context, combat)
     if is_switch_arrived(context, image, target_cls, **arrival_kwargs):
         logger.debug("切人到位: %s (%s)", target, target_cls)
         return True
 
     # QTE 模型会隔几帧漏认一次（2026-12-11 囚笼 c21 真帧回放：蓝键一直在画面上，14 秒里漏了 4 段）。
     # 漏认就换一帧再看；在这里判失败会让调用方进重试 CD、当前角色照常出招一拍。
-    qte_result = _recognize_qte(context, target, image)
+    qte_result = detect_qte(context, image, selection_qte).switch_target(target)
     for _ in range(_QTE_LOOK_TRIES - 1):
-        if qte_result or blocked():
+        if qte_result is not None or blocked():
             break
         time.sleep(poll_interval)
         image = capture_frame(context, combat)
-        qte_result = _recognize_qte(context, target, image)
-    if not qte_result:
+        qte_result = detect_qte(context, image).switch_target(target)
+    if qte_result is None:
         logger.debug("切人失败: 色位=%s 未识别到 QTE", target)
         return False
 
-    qte_x, qte_y = _box_center(qte_result.best_result.box)  # type: ignore[attr-defined]
+    qte_x, qte_y = _box_center(qte_result.box)
     logger.debug("切人 QTE 已识别: 色位=%s 坐标=(%s, %s)", target, qte_x, qte_y)
     expected_bench = None
     if target_cls == GENERIC_CLS_NAME and not arrival_kwargs and getattr(combat, "input_scope", None) is None:
@@ -316,7 +267,7 @@ def attempt_switch_to_color(
 
         if (
             confirmed and click_ok and target_cls != GENERIC_CLS_NAME
-            and _recognize_qte(context, target, image) is None
+            and detect_qte(context, image).switch_target(target) is None
         ):
             qte_missing_after_click += 1
             if qte_missing_after_click >= 2:
@@ -355,9 +306,9 @@ def click_qte_until_done(
         if tick_callback is not None:
             tick_callback()
         image = capture_frame(context)
-        result = _recognize_qte(context, color, image)
-        if result:
-            box = result.best_result.box  # type: ignore[attr-defined]
+        target = detect_qte(context, image).switch_target(color)
+        if target is not None:
+            box = target.box
             for _ in range(_QTE_CLICK_BURST):
                 _click_box(context, box)
         else:

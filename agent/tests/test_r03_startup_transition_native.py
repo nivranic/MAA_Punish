@@ -30,7 +30,8 @@ def test_reward_chapter_map_menu_home_are_navigated_in_order(tmp_path, language,
         def click(self, x, y):
             bx, by, width, height = regions[state["page"]]
             if state["page"] == 3:
-                expected = (x, y) == (bx + width, by + height // 2)
+                # 返回主菜单 / 返回主菜单_reco 的 ClickAnchor right 自 v3.14.23 起带 x=-20。
+                expected = (x, y) == (bx + width - 20, by + height // 2)
             else:
                 expected = bx <= x < bx + width and by <= y < by + height
             if not expected:

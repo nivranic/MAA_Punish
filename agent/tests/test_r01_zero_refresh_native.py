@@ -10,6 +10,7 @@ from maa.custom_recognition import CustomRecognition
 from maa.resource import Resource
 from maa.tasker import Tasker
 
+from action.basics.Post_Stop import PostStop
 from test_support.native_lifecycle import stop_and_wait_idle
 
 
@@ -29,6 +30,8 @@ def load_resource(tmp_path, language="base"):
     assert resource.post_bundle(ROOT / "resource/base").wait().succeeded
     if language != "base":
         assert resource.post_bundle(ROOT / "resource" / language).wait().succeeded
+    # v3.14.23 起「停止任务」节点改用 Custom/PostStop，原生测试需注册与生产一致的动作。
+    assert resource.register_custom_action("PostStop", PostStop())
     return resource
 
 

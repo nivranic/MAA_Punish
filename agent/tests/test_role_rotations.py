@@ -5,13 +5,15 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-
 from action.combat.actions.battle_snapshot import BattleSnapshot
 from action.combat.core.provider import CombatCheck
 from action.combat.core.session import CombatTask
-from action.combat.core.team import TEAM_ROSTER_NODE, publish_team_roster, role_display_name_to_cls
-from test_support.fakes import FakeContext, make_hit, make_miss
-
+from action.combat.core.team import (
+    TEAM_ROSTER_NODE,
+    publish_team_roster,
+    role_display_name_to_cls,
+)
+from test_support.fakes import FakeContext, make_hit, make_miss, make_qte_hit
 
 NAMES = {"21号·森息": "Feral", "万事·明晰梦": "LucidDreamer"}
 COLORS = {"r": "red", "b": "blue", "y": "yellow", "-": None}
@@ -464,6 +466,57 @@ def test_no_switch_when_disabled():
     assert role.phase == "idle"
 
 
+def begin_ult_cutscene(role):
+    combat = role.combat
+    combat.frame = battle_frame("检查闪避")
+    assert combat._observe_dodge_button(combat.frame)
+    role.finish()
+    # 演出保留暂停键，但隐藏了闪避键和技能栏。
+    combat.frame = battle_frame()
+    assert not combat._observe_dodge_button(combat.frame)
+
+
+@pytest.mark.parametrize("solo", [True, False])
+def test_ult_waits_for_dodge_to_return_when_staying_on_field(solo, monkeypatch):
+    role = make_role("阿德莱德·破渊", solo=solo)
+    combat = role.combat
+    if not solo:
+        combat.context.node_data["换人开关"] = {"enabled": False}
+    begin_ult_cutscene(role)
+    recognize = Mock(wraps=combat.context.run_recognition)
+    monkeypatch.setattr(combat.context, "run_recognition", recognize)
+    for image in (battle_frame(), torch_image(3, 0), torch_image(0, 3)):
+        assert tick(role, image=image) == []
+        assert role.phase == "confirm"
+    assert {call.args[0] for call in recognize.call_args_list} == {"检查闪避"}
+    assert not combat.telemetry.switch_requests
+
+    combat.frame = battle_frame("检查闪避")
+    assert combat._observe_dodge_button(combat.frame)
+    assert tick(role, image=combat.frame) == []
+    assert role.phase == "idle"
+
+
+def test_missing_dodge_does_not_delay_ult_switch():
+    role = make_role("阿德莱德·破渊")
+    begin_ult_cutscene(role)
+    tick(role)
+    assert role.combat.telemetry.switch_requests == 1
+
+
+def test_ult_wait_for_dodge_keeps_original_timeout(monkeypatch):
+    role = make_role("21号·森息", solo=True)
+    clock = Mock(return_value=10)
+    monkeypatch.setattr("action.combat.core.rotation.time.monotonic", clock)
+    begin_ult_cutscene(role)
+    clock.return_value = 16.9
+    assert tick(role, ready=True) == []
+    assert role.phase == "confirm"
+    clock.return_value = 17.0
+    assert tick(role) == []
+    assert role.phase == "idle"
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_lost_triples_can_still_finish(name):
     role = make_role(name)
@@ -491,8 +544,9 @@ def test_rotation_switches_through_combat_task(monkeypatch, outgoing, incoming):
     combat.combat_ui_visible = True
     combat.frame = battle_frame()
     ctx.tasker.controller.image = battle_frame()
-    ctx.recognition_map["切换蓝色QTE"] = make_hit((1200, 170, 24, 26))
-    ctx.recognition_map["切换黄色QTE"] = make_hit((1200, 280, 24, 26))
+    ctx.recognition_map["识别QTE"] = make_qte_hit(
+        (4, (1200, 170, 24, 26)), (2, (1200, 280, 24, 26))
+    )
     ctx.recognition_map["换人区位置"] = SimpleNamespace(hit=True, box=(1171, 136, 84, 184))
     # 回放帧是 dict 标记；switch 里的截图直接返回控制器当前帧，跳过 BGR 校验。
     monkeypatch.setattr(
@@ -545,11 +599,30 @@ def test_rotation_switches_through_combat_task(monkeypatch, outgoing, incoming):
     assert all(image is ctx.tasker.controller.image for image in frames)
 
 
+def test_qte_cache_includes_misses_and_expires_on_new_frame():
+    combat = make_role("21号·森息").combat
+    ctx = combat.context
+    ctx.result_seq["识别QTE"] = [
+        make_miss(),
+        make_qte_hit((4, (1200, 170, 24, 26))),
+    ]
+    combat.frame = battle_frame()
+    combat._refresh_snapshot()
+    assert combat.snapshot.qte_colors == ()
+    assert combat.combat_check.detect_qte_colors(ctx, combat) == []
+    combat.frame = combat.frame.copy()
+    assert combat.combat_check.detect_qte_colors(ctx, combat) == ["B"]
+    assert combat.combat_check.detect_qte_colors(ctx, combat) == ["B"]
+    assert sum(c["entry"] == "识别QTE" for c in ctx.recognition_calls) == 2
+    combat.combat_end()
+    assert combat.qte_frame is None
+
+
 def test_rotation_respects_switch_gate_and_cooldown():
     role = make_role("21号·森息")
     combat = role.combat
     ctx = combat.context
-    ctx.recognition_map["切换蓝色QTE"] = make_hit()
+    ctx.recognition_map["识别QTE"] = make_qte_hit((4, (1200, 170, 24, 26)))
     ctx.node_data["换人开关"] = {"enabled": False}
     role.finish()
     tick(role)

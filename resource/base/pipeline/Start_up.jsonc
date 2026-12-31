@@ -1,5 +1,8 @@
 {
     "启动": {
+        "on_error": [
+            "停止任务"
+        ],
         "timeout": 60000,
         "next": [
             "[JumpBack]矩阵循生_确认离开演算",
@@ -33,9 +36,7 @@
             "[JumpBack]启动_从矩阵难度返回",
             "[JumpBack]启动_从矩阵地图返回",
             "[JumpBack]用户账号登录失败",
-            "[JumpBack]打开应用",
-            "[JumpBack]计数器",
-            "[JumpBack]重启任务"
+            "[JumpBack]打开应用"
         ]
     },
     "矩阵循生_难度选择标题": {
@@ -650,27 +651,6 @@
             "服务器错误提示"
         ]
     },
-    "计数器": {
-        "max_hit": 60,
-        "post_delay": 5000
-    },
-    "重启任务": {
-        "action": {
-            "type": "Custom",
-            "param": {
-                "custom_action": "ResetCount",
-                "custom_action_param": {
-                    "nodes": [
-                        "打开应用",
-                        "计数器"
-                    ]
-                }
-            }
-        },
-        "next": [
-            "停止"
-        ]
-    },
     "服务器错误提示": {
         "next": [
             "启动"
@@ -722,7 +702,13 @@
     },
     "停止任务": {
         "action": {
-            "type": "StopTask"
+            "type": "Custom",
+            "param": {
+                "custom_action": "PostStop"
+            }
+        },
+        "focus": {
+            "Node.Recognition.Succeeded": "$focus.启动超时"
         }
     },
     "MAS联动处理-检查到维护公告_将发送假通知": {

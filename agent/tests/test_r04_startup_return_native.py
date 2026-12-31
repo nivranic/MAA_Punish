@@ -76,7 +76,8 @@ def test_startup_leaves_only_confirmed_harbor_map(tmp_path, language, harbor, le
             x, y = clicks[0]
             assert 1120 <= x < 1230 and 10 <= y < 65
             x, y, w, h = home_region
-            assert clicks[-1] == (x + w, y + h // 2)
+            # 返回主菜单 / 返回主菜单_reco 的 ClickAnchor right 自 v3.14.23 起带 x=-20。
+            assert clicks[-1] == (x + w - 20, y + h // 2)
     finally:
         watchdog.cancel()
         watchdog.join()

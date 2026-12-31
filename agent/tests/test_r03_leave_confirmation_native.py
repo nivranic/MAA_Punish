@@ -89,7 +89,10 @@ def test_leave_confirmation_is_scoped_and_waits_for_the_overlay(tmp_path, langua
         job = tasker.post_task(entry, overrides).wait()
         assert not expired
         if case in {"valid", "equipment"}:
-            assert job.succeeded and state["closed"] and len(clicks) == (2 if case == "equipment" else 1)
+            # 启动 经 检查主界面 的 StopTask 正常结束；任务失败优雅退出 走到
+            # 停止任务（v3.14.23 起为 Custom/PostStop）时任务以 cancelled 结束。
+            ended = job.succeeded if entry == "启动" else job.status.cancelled
+            assert ended and state["closed"] and len(clicks) == (2 if case == "equipment" else 1)
         elif case == "stays_open":
             assert job.failed and not state["closed"] and len(clicks) == 1
         else:

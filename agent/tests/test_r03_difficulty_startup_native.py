@@ -78,7 +78,8 @@ def test_difficulty_return_needs_title_specific_card_and_back(tmp_path, language
             _, back_x, back_y = clicks[0]
             assert 130 <= back_x < 190 and 20 <= back_y < 60
             home_x, home_y, width, height = home_region
-            assert clicks[1] == (1, home_x + width, home_y + height // 2)
+            # v3.14.23 起 返回主菜单 / 返回主菜单_reco 的 ClickAnchor right 带 x=-20 左移。
+            assert clicks[1] == (1, home_x + width - 20, home_y + height // 2)
         assert state["page"] == (2 if missing is None else 0)
     finally:
         timer.cancel()

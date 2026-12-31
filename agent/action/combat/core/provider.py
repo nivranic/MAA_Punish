@@ -54,6 +54,7 @@ from action.combat.core.team import (
     roster_from_entry_qte,
     should_infer_team_size_from_qte,
 )
+from action.combat.qte import detect_qte
 from action.combat.qte_release import recognize_release_qte
 
 if TYPE_CHECKING:
@@ -357,13 +358,17 @@ class BaseCombatCheck(ABC):
         if combat.team is None or combat.team.is_solo():
             return []
         image = self._get_frame(context, combat)
-        visible = set(detect_visible_team_colors(context, image, colors))
+        combat.qte_frame = detect_qte(context, image, getattr(combat, "qte_frame", None))
+        allowed = set(TEAM_COLORS) if colors is None else {c.upper() for c in colors}
         filled = set(combat.team.filled_colors())
         cur = combat.team.current.upper()
         return [
             c
             for c in TEAM_COLORS
-            if c != cur and c in filled and c in visible
+            if c != cur
+            and c in filled
+            and c in allowed
+            and combat.qte_frame.switch_target(c) is not None
         ]
 
     def combat_end_condition(self, context: Context, combat: CombatTask) -> bool:

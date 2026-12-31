@@ -9,12 +9,14 @@ from maa.custom_action import CustomAction
 
 from action.combat.core import role_detect, switch
 from test_r03_recruitment_native import native_hub
-from test_support.fakes import FakeContext, make_hit
+from test_support.fakes import FakeContext, make_hit, make_qte_hit
 
 
 @pytest.mark.parametrize("strict", [True, False])
 def test_generic_switch_checks_the_target_policy(monkeypatch, strict):
-    context = FakeContext(recognition_map={"切换蓝色QTE": make_hit((100, 200, 40, 40))})
+    context = FakeContext(
+        recognition_map={"识别QTE": make_qte_hit((4, (100, 200, 40, 40)))}
+    )
     monkeypatch.setattr(role_detect, "is_cls_on_field", lambda *_: False)
     answers = iter([("终焉", "Oblivion"), ("瑰丽", "GeneralFight")])
     monkeypatch.setattr(role_detect, "detect_current_role", lambda *_: next(answers))
@@ -26,7 +28,9 @@ def test_generic_switch_checks_the_target_policy(monkeypatch, strict):
 
 @pytest.mark.parametrize("display,cls_name", [("终焉", "Oblivion"), ("未知", "GeneralFight")])
 def test_r03_generic_target_never_arrives_on_wrong_or_unknown_identity(monkeypatch, display, cls_name):
-    context = FakeContext(recognition_map={"切换蓝色QTE": make_hit()})
+    context = FakeContext(
+        recognition_map={"识别QTE": make_qte_hit((4, (100, 200, 40, 40)))}
+    )
     monkeypatch.setattr(role_detect, "is_cls_on_field", lambda *_: False)
     monkeypatch.setattr(role_detect, "detect_current_role", lambda *_: (display, cls_name))
     monkeypatch.setattr(switch, "capture_frame", lambda *_: object())

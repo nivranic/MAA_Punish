@@ -147,9 +147,19 @@ def test_daily_activity_reads_complete_numerator_without_the_denominator(value, 
     ("100", (1127, 610, 54, 54)),
 ])
 def test_daily_activity_target_is_inside_its_reward_chest(branch, box):
-    x, y = NODES["领取活跃" + branch]["action"]["param"]["target"]
+    node = NODES["领取活跃" + branch]
+    assert node["action"]["param"]["target_offset"] == [0, -55, 0, 0]
+    recognition = node["recognition"]["param"]
+    # 点击框取第三个条件「目标XX」的 OCR 结果，再向上偏移 55 像素点回宝箱。
+    assert recognition["box_index"] == 2
+    target_name = recognition["all_of"][2]
+    assert target_name == "目标" + branch.split("-")[0]
     bx, by, width, height = box
-    assert bx <= x < bx + width and by <= y < by + height
+    cx, cy = bx + width / 2, by + height / 2
+    roi = NODES[target_name]["recognition"]["param"]["roi"]
+    assert roi[0] <= cx < roi[0] + roi[2]
+    # OCR 框中心在宝箱中心下方 55 像素，加上 target_offset 后正好落回宝箱中心。
+    assert roi[1] <= cy + 55 < roi[1] + roi[3]
 
 
 @pytest.mark.parametrize("bundle", ["base", "zh_TW", "ja_JP", "en_US", "pgr_win32", "playcover"])
@@ -244,7 +254,9 @@ def test_daily_claim_tail_ends_on_main_screen_when_panel_already_closed():
     shared = jsonc.loads(
         (ROOT / "resource/base/pipeline/Common/Shared_Recognition.jsonc").read_text(encoding="utf-8")
     )
-    assert shared["主界面_战斗节点"]["recognition"]["type"] == "And"
+    recognition = shared["主界面_战斗节点"]["recognition"]
+    assert recognition["type"] == "OCR"
+    assert recognition["param"]["expected"] == "^战斗$"
     assert "next" not in shared["主界面_战斗节点"]
 
 

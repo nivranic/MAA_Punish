@@ -468,6 +468,10 @@
         },
         "action": {
             "type": "Click"
+        },
+        "post_wait_freezes": {
+            "time": 500,
+            "timeout": 2000
         }
     },
     "选择宿舍币商店": {
@@ -748,7 +752,8 @@
             "param": {
                 "custom_action": "ClickAnchor",
                 "custom_action_param": {
-                    "position": "right"
+                    "position": "right",
+                    "x": -20
                 }
             }
         },

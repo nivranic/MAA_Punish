@@ -142,7 +142,10 @@ def test_one_native_start_is_accepted_only_on_confirmed_transition(tmp_path, sce
         assert detail.status.cancelled and not native_success, names
         assert names in ([START], [START, CLICK]), names
     else:
-        assert native_success and names[-2:] == [GRACEFUL, STOP], names
+        # 「停止任务」自 v3.14.23 改为 Custom/PostStop：失败收尾以 cancelled 结束，
+        # 节点历史停在 任务失败优雅退出。
+        assert detail.status.cancelled and not native_success, names
+        assert GRACEFUL in names and names[-1] == GRACEFUL, names
         assert HANDOFF not in names
         if scenario in ("blocking", "preclick_blocking"):
             assert TOAST in names
@@ -219,8 +222,12 @@ def test_existing_owner_sees_each_battle_and_start_cap_counts_physical_clicks(
     expected = cap if cap is not None else 2
     assert owned == len(taps) == names.count(CLICK) == names.count(HUD) == expected
     assert all(scene == preparation and inside((x, y), RIGHT) for x, y, scene in taps)
-    assert native_success and (GRACEFUL in names) is (cap is not None)
-    assert names[-1] == (STOP if cap is not None else settled)
+    if cap is None:
+        assert native_success and GRACEFUL not in names and names[-1] == settled, names
+    else:
+        # 达到次数上限后走 作战启动_终止 → 任务失败优雅退出 → 停止任务(PostStop)。
+        assert job.status.cancelled and not native_success, names
+        assert GRACEFUL in names and names[-1] == GRACEFUL, names
 
 
 @pytest.mark.parametrize("entry_route", [
@@ -389,7 +396,8 @@ def test_mapping_owner_keeps_combat_inside_a_proven_d08_branch(tmp_path, monkeyp
         # Native StopTask is a clean ending, but the named marker means failure
         # to the App. Merely stopping after an illegal click is not sufficient.
         assert not starts and not battle_calls, (starts, names)
-        assert native_success and names[-3:] == [terminate, GRACEFUL, STOP], names
+        assert job.status.cancelled and not native_success, names
+        assert names[-2:] == [terminate, GRACEFUL], names
         assert {START, CLICK, HUD, "返回主菜单", "返回"}.isdisjoint(names), names
         assert any(edge["name"] == "返回" and edge["jump_back"] for edge in inspected[GRACEFUL]["next"])
         assert all(edge["name"] != "返回" for edge in inspected[START]["next"])
@@ -400,7 +408,8 @@ def test_mapping_owner_keeps_combat_inside_a_proven_d08_branch(tmp_path, monkeyp
     elif entry_route == "members_stalled":
         # Members still uses its existing default failure handling; it must
         # not complete D08 from the stale map's settlement button.
-        assert native_success and names[-2:] == [GRACEFUL, STOP], names
+        assert job.status.cancelled and not native_success, names
+        assert names[-1] == GRACEFUL, names
         assert starts == [members_page] and not battle_calls, names
         assert {saved, CLICK, terminate}.isdisjoint(names), names
     else:
@@ -505,14 +514,15 @@ def test_r02_character_details_hands_back_to_real_mode_owner(tmp_path, case):
         stop_and_wait_idle(tasker)
 
     assert not expired, f"{case} 用例 25 秒内没走到 LOADING，停在节点: {names}"
-    assert native_success
     if case == "details":
+        assert native_success, names
         assert [tap[0] for tap in inputs] == [prep, detail, prep]
         assert [n for n in names if n in (CLICK, HANDOFF, recovery, LOADING)] == [
             CLICK, HANDOFF, recovery, CLICK, HANDOFF, LOADING,
         ]
         assert GRACEFUL not in names
     else:
+        assert job.status.cancelled and not native_success, names
         assert [tap[0] for tap in inputs] == [prep]
         assert HANDOFF not in names and recovery not in names
-        assert names[-2:] == [GRACEFUL, STOP]
+        assert names[-1] == GRACEFUL, names

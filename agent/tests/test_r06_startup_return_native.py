@@ -73,7 +73,8 @@ def test_startup_leaves_only_confirmed_fog_event(tmp_path, language, event, back
             x, y = clicks[0]
             assert 130 <= x < 190 and 20 <= y < 60
             x, y, w, h = home_region
-            assert clicks[-1] == (x + w, y + h // 2)
+            # 返回主菜单 / 返回主菜单_reco 的 ClickAnchor right 自 v3.14.23 起带 x=-20。
+            assert clicks[-1] == (x + w - 20, y + h // 2)
     finally:
         watchdog.cancel()
         watchdog.join()

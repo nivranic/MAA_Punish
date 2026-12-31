@@ -121,7 +121,8 @@
             "param": {
                 "custom_action": "ClickAnchor",
                 "custom_action_param": {
-                    "position": "right"
+                    "position": "right",
+                    "x": -20
                 }
             }
         },
@@ -129,6 +130,7 @@
         "next": [
             "[JumpBack]关闭点击空白弹窗",
             "检查主界面2",
+            "[JumpBack]关闭首次说明弹窗",
             "[JumpBack]关闭奖励_矩阵循生",
             "[JumpBack]转场_矩阵循生",
             "[JumpBack]启动_从矩阵编队返回",
@@ -154,7 +156,8 @@
             "param": {
                 "custom_action": "ClickAnchor",
                 "custom_action_param": {
-                    "position": "right"
+                    "position": "right",
+                    "x": -20
                 }
             }
         },

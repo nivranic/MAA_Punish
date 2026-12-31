@@ -24,21 +24,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from action.combat.qte import detect_qte
+
 if TYPE_CHECKING:
     from maa.context import Context
-
-# QTE.onnx：1/3/5 为 *_qte_ready，对应 Pipeline「释放*QTE」节点
-COLOR_TO_RELEASE_NODE: dict[str, str] = {
-    "R": "释放红色QTE",
-    "Y": "释放黄色QTE",
-    "B": "释放蓝色QTE",
-}
+    from maa.define import NeuralNetworkResult
 
 _AUTO_RELEASE_SCAN_ORDER = ("R", "B", "Y")
-
-
-def _normalize_color(color: str) -> str:
-    return color.upper()
 
 
 def _box_center(box: Any) -> tuple[int, int]:
@@ -52,17 +44,16 @@ def _click_box(context: Context, box: Any) -> bool:
     return bool(context.tasker.controller.post_click(x, y).wait().succeeded)
 
 
-def recognize_release_qte(context: Context, color: str, image: Any) -> Any | None:
-    """在同一帧上识别指定色位 QTE 技能 ready。"""
+def recognize_release_qte(
+    context: Context, color: str, image: Any
+) -> NeuralNetworkResult | None:
+    """返回指定色位的技能就绪头像；停止中不发输入。"""
     if context.tasker.stopping:
         return None
-    node = COLOR_TO_RELEASE_NODE.get(_normalize_color(color))
-    if not node:
+    result = detect_qte(context, image).skill_target(color)
+    if context.tasker.stopping:
         return None
-    result = context.run_recognition(node, image)
-    if not context.tasker.stopping and result and result.hit and result.best_result:
-        return result
-    return None
+    return result
 
 
 def click_release_qte_if_ready(context: Context, color: str, image: Any) -> bool:
@@ -70,7 +61,7 @@ def click_release_qte_if_ready(context: Context, color: str, image: Any) -> bool
     result = recognize_release_qte(context, color, image)
     if not result:
         return False
-    return _click_box(context, result.best_result.box)  # type: ignore[attr-defined]
+    return _click_box(context, result.box)
 
 
 def click_any_release_qte(
@@ -87,20 +78,23 @@ def click_any_release_qte(
     （ready 消失=已确认、超窗仍在=未确认），命中后只点「非同帧、不在
     冷却内」的辅助；点击失败即返回 None，不改试其他色位的既有契约。
     """
+    if context.tasker.stopping:
+        return None
+    qte = detect_qte(context, image)
     for color in colors:
         if context.tasker.stopping:
             break
-        key = "qte-" + _normalize_color(color)
-        result = recognize_release_qte(context, color, image)
+        key = "qte-" + color.upper()
+        target = qte.skill_target(color)
         if tracker is not None:
-            tracker.observe_slot(key, bool(result))
-        if not result:
+            tracker.observe_slot(key, target is not None)
+        if target is None:
             continue
         if tracker is not None and not tracker.can_request(key, frame_token):
             continue
-        if _click_box(context, result.best_result.box):
+        if _click_box(context, target.box):
             if tracker is not None:
                 tracker.record_request(key, frame_token)
-            return _normalize_color(color)
+            return color.upper()
         return None
     return None

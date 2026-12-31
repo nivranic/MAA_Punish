@@ -39,7 +39,9 @@
             "[JumpBack]选择最新关卡_18_21",
             "剧情通关_18",
             "[JumpBack]识别18章_15至17入口",
-            "[JumpBack]选择最新关卡_18"
+            "[JumpBack]选择最新关卡_18",
+            "[JumpBack]选择最新关卡_18_18",
+            "[JumpBack]选择最新关卡_18_低"
         ]
     },
     "识别18章_15至17入口": {
@@ -73,8 +75,31 @@
             "param": {
                 "expected": [
                     "18-20",
-                    "18-19",
-                    "18-18",
+                    "18-19"
+                ],
+                "order_by": "Expected"
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target_offset": [
+                    30,
+                    60,
+                    -30,
+                    0
+                ]
+            }
+        },
+        "next": [
+            "主线_选关后战斗"
+        ]
+    },
+    "选择最新关卡_18_低": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
                     "18-14",
                     "18-13",
                     "18-12",
@@ -182,6 +207,140 @@
         "next": [
             "主线_选关后战斗"
         ]
+    },
+    "选择最新关卡_18_18": {
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "18-18"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target_offset": [
+                    30,
+                    60,
+                    -30,
+                    0
+                ]
+            }
+        },
+        "next": [
+            "主线_选关后战斗_18_18"
+        ]
+    },
+    "选择最新关卡_18_19": {
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "18-19"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target_offset": [
+                    30,
+                    60,
+                    -30,
+                    0
+                ]
+            }
+        },
+        "next": [
+            "主线_选关后战斗"
+        ]
+    },
+    "主线_选关后战斗_18_18": {
+        "post_wait_freezes": {
+            "time": 500,
+            "timeout": 2000,
+            "target": [
+                675,
+                0,
+                605,
+                720
+            ]
+        },
+        "pre_delay": 0,
+        "next": [
+            "[JumpBack]战斗重启1",
+            "[JumpBack]播放剧情",
+            "[JumpBack]主线跳过",
+            "[JumpBack]跳过剧情",
+            "[JumpBack]确认跳过",
+            "[JumpBack]跳过战斗对话_主线",
+            "[JumpBack]进入战斗",
+            "[JumpBack]战斗中",
+            "[JumpBack]战斗中_布局错误",
+            "[JumpBack]点击空白处关闭_速通",
+            "[JumpBack]载入中",
+            "[JumpBack]通用处理-未下载弹窗-角色皮肤没下载-检测层",
+            "[JumpBack]未选人",
+            "[JumpBack]使用体力",
+            "不使用体力",
+            "[JumpBack]点击作战开始_速通",
+            "[JumpBack]打开速通开关",
+            "[JumpBack]战斗准备_速通",
+            "[JumpBack]退出战斗",
+            "回到18章选关界面_18_18"
+        ]
+    },
+    "回到18章选关界面_18_18": {
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    33,
+                    93,
+                    500,
+                    120
+                ],
+                "expected": "18\\s*曙星致意"
+            }
+        },
+        "next": [
+            "选择最新关卡_18_19",
+            "[JumpBack]18_关卡_18-18_哨兵_滑动",
+            "空节点"
+        ]
+    },
+    "18_关卡_18-18_哨兵_滑动": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "^18-17(?!\\d)",
+                    "^18-18(?!\\d)"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1000,
+                    500
+                ],
+                "end": [
+                    500,
+                    500
+                ],
+                "duration": 500,
+                "end_hold": 200
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 0
     },
     "选择最新关卡_18_21": {
         "max_hit": 1,

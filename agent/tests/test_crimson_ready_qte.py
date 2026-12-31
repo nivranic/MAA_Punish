@@ -7,7 +7,7 @@ from action.combat.core.session import CombatTask
 from action.combat.core.team import TeamSnapshot
 from action.combat.qte_release import click_any_release_qte
 from action.combat.roles.crimson_weave import CrimsonWeave
-from test_support.fakes import FakeContext, FakeJob, make_hit, make_miss
+from test_support.fakes import FakeContext, FakeJob, make_hit, make_miss, make_qte_hit
 
 
 def fight(monkeypatch):
@@ -28,9 +28,7 @@ def test_ult_support_call_requires_ready_and_never_blind_swaps(monkeypatch, phas
     context, combat, role = fight(monkeypatch)
     role.phase = phase
     if ready:
-        result = make_hit()
-        result.best_result.box = (1100, 100, 120, 120)
-        context.recognition_map["释放蓝色QTE"] = result
+        context.recognition_map["识别QTE"] = make_qte_hit((5, (1100, 100, 120, 120)))
 
     role.do_perform()
 
@@ -103,7 +101,7 @@ def test_release_helper_stops_between_recognition_and_click(monkeypatch, stopped
     monkeypatch.setattr(context, "run_recognition", recognize)
     assert click_any_release_qte(context, object()) is None
     assert context.tasker.controller.clicks == []
-    assert calls == ([] if stopped_before else ["释放红色QTE"])
+    assert calls == ([] if stopped_before else ["识别QTE"])
 
 
 def test_ready_helper_clicks_only_one_color_from_a_frame(monkeypatch):
@@ -112,12 +110,12 @@ def test_ready_helper_clicks_only_one_color_from_a_frame(monkeypatch):
 
     def recognize(name, frame):
         calls.append(name)
-        return make_hit()
+        return make_qte_hit((1, (1100, 100, 120, 120)))
 
     monkeypatch.setattr(context, "run_recognition", recognize)
     assert role.action.use_ready_qte() is True
     assert len(context.tasker.controller.clicks) == 1
-    assert calls == ["释放红色QTE"]
+    assert calls == ["识别QTE"]
 
 
 @pytest.mark.parametrize("boundary", ["capture", "recognition"])
@@ -140,8 +138,9 @@ def test_ready_failure_invalidates_frame_without_input(monkeypatch, boundary):
 
 def test_failed_click_is_not_reported_as_released(monkeypatch):
     context, _, role = fight(monkeypatch)
-    context.recognition_map["释放红色QTE"] = make_hit()
-    context.recognition_map["释放蓝色QTE"] = make_hit()
+    context.recognition_map["识别QTE"] = make_qte_hit(
+        (1, (100, 200, 40, 40)), (5, (100, 200, 40, 40))
+    )
     clicks = []
 
     def failed_click(*args):

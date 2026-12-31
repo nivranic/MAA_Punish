@@ -20,7 +20,14 @@ from action.combat.core.team import TEAM_ROSTER_NODE, TeamSnapshot
 from action.combat.entry import runner
 from action.combat.input_control import CombatInputError, CombatInputScope
 from action.combat.roles.inverse_crown import InverseCrown, _Signal, _StationaryVisualGeometry
-from test_support.fakes import FakeClock, FakeContext, FakeController, make_hit, make_miss
+from test_support.fakes import (
+    FakeClock,
+    FakeContext,
+    FakeController,
+    make_hit,
+    make_miss,
+    make_qte_hit,
+)
 
 
 class EntryContext(FakeContext):
@@ -195,7 +202,7 @@ def test_runner_rejects_explicit_invalid_starter_before_observation(
 def test_explicit_preparation_confirms_identity_on_first_hud(explicit_preparation, monkeypatch, observed, accepted):
     context, argv = explicit_preparation
     original_action = context.run_action
-    context.recognition_map["切换红色QTE"] = make_hit()
+    context.recognition_map["识别QTE"] = make_qte_hit((0, (100, 200, 40, 40)))
 
     def start(entry, *, box):
         assert entry == START_NODE

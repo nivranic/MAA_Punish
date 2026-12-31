@@ -122,7 +122,7 @@ def test_original_color_and_identity_gates_run_before_new_warning(monkeypatch, m
     if mode == "missing_qte":
         original = fight.recognize
         monkeypatch.setattr(fight.context, "run_recognition",
-                            lambda name, image: make_miss() if name == "切换蓝色QTE" else original(name, image))
+                            lambda name, image: make_miss() if name == "识别QTE" else original(name, image))
     if mode == "already_arrived":
         monkeypatch.setattr(switch, "is_switch_arrived", lambda *args, **kwargs: True)
     result = switch.attempt_switch_to_color(fight.context, color, "GeneralFight", combat=fight.combat)

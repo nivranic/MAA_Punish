@@ -554,18 +554,44 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    1118,
+                    975,
                     594,
-                    162,
+                    305,
                     126
                 ],
-                "expected": "派遣"
+                // 20261227 修：OCR 会把「一键派遣」拆成「派 / 键 / 遣」等多块，
+                // 只匹配完整「派遣」会漏识别并超时；保留 color_filter 过滤背景，
+                // 放宽到任一可辨识字块即可命中按钮区域。
+                "expected": [
+                    "派遣",
+                    "派",
+                    "遣"
+                ],
+                "color_filter": "一键派遣_colorFilter"
             }
         },
         "action": {
             "type": "Click"
         },
         "post_delay": 1500
+    },
+    "一键派遣_colorFilter": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 40,
+                "upper": [
+                    120,
+                    110,
+                    255
+                ],
+                "lower": [
+                    100,
+                    0,
+                    200
+                ]
+            }
+        }
     },
     "领取委托完成奖励": {
         "recognition": {

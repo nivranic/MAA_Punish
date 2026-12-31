@@ -107,7 +107,8 @@ def test_d08_map_settles_only_with_current_native_hud(tmp_path, monkeypatch, sce
     }}}
     if scene == "wrong_callback":
         patch[HUD]["action"] = {"type": "Custom", "param": {"custom_action": owner}}
-    for name in (task["entry"], "日常断点_历战映射", MAP, HUD, SETTLEMENT, "历战映射主界面", *FAILED):
+    for name in (task["entry"], "日常断点_历战映射", "历战_开始本轮", MAP, HUD, SETTLEMENT,
+                 "历战映射主界面", *FAILED):
         patch[name] = {**patch.get(name, {}), "pre_delay": 0, "post_delay": 0,
                        "post_wait_freezes": 0, "rate_limit": 10, "timeout": 850}
     patch[GATE] = {"timeout": 850}
@@ -130,7 +131,9 @@ def test_d08_map_settles_only_with_current_native_hud(tmp_path, monkeypatch, sce
                  n.recognition.algorithm if n.recognition else None,
                  n.action.action if n.action else None,
                  n.action.success if n.action else None) for n in nodes]
-    assert job.succeeded and names[-3:] == FAILED, (job.status, evidence)
+    # 收尾经 作战启动_终止 → 任务失败优雅退出 → 停止任务；v3.14.23 起 停止任务 是
+    # Custom/PostStop，任务以 cancelled 结束（不是 succeeded），节点记录也停在失败收尾。
+    assert job.status.cancelled and names[-2:] == [TERMINATE, "任务失败优雅退出"], (job.status, evidence)
     assert names.count(HUD) == int(had_hud)
     for n in nodes:
         if n.name == MAP:
@@ -139,7 +142,7 @@ def test_d08_map_settles_only_with_current_native_hud(tmp_path, monkeypatch, sce
             assert n.completed and n.recognition.algorithm == "TemplateMatch"
             assert n.action.action == "Custom" and n.action.success
     if scene in {"real_hud", "second_start"}:
-        assert names[3:8] == [MAP, HUD, GATE, SETTLEMENT, "历战映射主界面"], names
+        assert names[4:9] == [MAP, HUD, GATE, SETTLEMENT, "历战映射主界面"], names
         assert nodes[names.index(GATE)].action.action == "DoNothing"
         assert 1024 <= clicks[1][0] < 1183 and 79 <= clicks[1][1] < 217
         # The memory scene never reaches the score tail. In the second-map case

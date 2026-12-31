@@ -12,6 +12,7 @@ from maa.tasker import Tasker
 
 from action.basics import daily_progress as dp
 from action.basics.ClickAnchor import ClickAnchor
+from action.basics.Post_Stop import PostStop
 from test_support.daily_progress import register_daily_progress
 from test_support.native_lifecycle import stop_and_wait_idle
 
@@ -38,6 +39,8 @@ def native_resource(tmp_path, language="base"):
     assert resource.post_bundle(ROOT / "resource/base").wait().succeeded
     if language != "base":
         assert resource.post_bundle(ROOT / "resource" / language).wait().succeeded
+    # v3.14.23 起「停止任务」节点改用 Custom/PostStop，原生测试需注册与生产一致的动作。
+    assert resource.register_custom_action("PostStop", PostStop())
     return resource
 
 
@@ -266,7 +269,7 @@ def test_compact_menu_expansion_requires_same_frame_home_and_arrow(tmp_path, hom
 ])
 def test_reward_completion_requires_score_and_all_five_claimed(
         tmp_path, monkeypatch, value, claimed, collects, outcome, claim_works):
-    state = {"page": "daily", "claimed": set(claimed), "collections": 0, "home": []}
+    state = {"page": "daily", "claimed": set(claimed), "collections": 0, "home": [], "clicks": []}
 
     class Controller(MemoryController):
         def screencap(self):
@@ -278,7 +281,15 @@ def test_reward_completion_requires_score_and_all_five_claimed(
             return frame
 
         def click(self, x, y):
-            if y == 638 and x in CHEST_X:
+            state["clicks"].append((x, y))
+            # 新流程用 Click 默认随机点：识别框取「目标XX」OCR 框，再 target_offset
+            # [0,-55,0,0]，落点在宝箱中心附近 100x50 的矩形内，不再固定 y=638。
+            chest = next(
+                (index for index, cx in enumerate(CHEST_X)
+                 if cx - 50 <= x < cx + 50 and 613 <= y < 663),
+                None,
+            )
+            if chest is not None:
                 assert state["page"] == "daily"
                 state["collections"] += 1
                 if claim_works:
@@ -306,8 +317,16 @@ def test_reward_completion_requires_score_and_all_five_claimed(
             if name in {"每日任务", "返回主菜单_文字"}:
                 return (245, 20, 70, 35)
             if name.startswith("领取活跃"):
-                minimum, maximum = TIERS[name.removeprefix("领取活跃")]
-                return (328, 655, 100, 49) if minimum <= value <= maximum else None
+                branch = name.removeprefix("领取活跃")
+                minimum, maximum = TIERS[branch]
+                if not (minimum <= value <= maximum):
+                    return None
+                if branch == "0-19":
+                    return (245, 20, 70, 35)
+                # 生产流程取「目标XX」OCR 框中心再向上偏移 55 像素点宝箱；
+                # 这里直接给「目标XX」标签框，中心 (CHEST_X, 693) → 偏移后 (CHEST_X, 638)。
+                chest_x = CHEST_X[list(TIERS).index(branch) - 1]
+                return (chest_x - 50, 668, 100, 50)
             return None
 
     ledger = tmp_path / "daily-progress.json"
@@ -342,12 +361,12 @@ def test_reward_completion_requires_score_and_all_five_claimed(
         assert ("每日活跃不足返回" in names) is (outcome == "shortfall"), (outcome, " | ".join(names))
         assert ("日常完成_领取任务" in names) is (outcome != "incomplete"), (outcome, " | ".join(names))
         assert dp.is_done("领取任务", path=ledger) is (outcome != "incomplete")
-        assert state["collections"] == collects
+        assert state["collections"] == collects, state["clicks"]
         # 两条完成路径都从任务面板点返回：短差路走标签框内的普通点击，
-        # 全领路走 ClickAnchor 贴右缘，所以分别校验点击落点。
+        # 全领路走 ClickAnchor right（上游 v3.14.23 起带 x=-20 左移），所以分别校验点击落点。
         assert all(245 <= x < 316 and 20 <= y < 55 for x, y in state["home"]), state["home"]
         if outcome == "all-claimed":
-            assert (315, 37) in state["home"], state["home"]
+            assert (295, 37) in state["home"], state["home"]
     finally:
         stop_and_wait_idle(tasker)
 

@@ -9,7 +9,14 @@ from action.combat.core.provider import CombatCheck
 from action.combat.core.session import CombatTask
 from action.combat.core.team import TeamSnapshot
 from action.combat.roles.general_fight import GeneralFight
-from test_support.fakes import FakeClock, FakeContext, FakeJob, make_hit, make_miss
+from test_support.fakes import (
+    FakeClock,
+    FakeContext,
+    FakeJob,
+    make_hit,
+    make_miss,
+    make_qte_hit,
+)
 
 
 class PixelFight:
@@ -75,7 +82,9 @@ class PixelFight:
             self.boundary("warning")
             return make_hit() if int(image[0, 0, 0]) in self.warning_inputs else make_miss()
         self.boundary(name)
-        return make_hit() if name in {"战斗中", "切换蓝色QTE"} else make_miss()
+        if name == "识别QTE":
+            return make_qte_hit((4, (100, 200, 40, 40)))
+        return make_hit() if name == "战斗中" else make_miss()
 
     def act(self, name, pipeline_override=None):
         self.context.actions.append(name)

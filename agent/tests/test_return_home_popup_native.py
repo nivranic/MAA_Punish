@@ -86,7 +86,8 @@ def test_return_home_handles_popups_after_reward_without_exiting_parent(
         )
         assert state['page'] == ('home' if recognized else 'popup')
         x, y, w, h = home_region
-        assert clicks[0] == ('submenu', x + w, y + h // 2)
+        # 返回主菜单 / 返回主菜单_reco 的 ClickAnchor right 自 v3.14.23 起带 x=-20。
+        assert clicks[0] == ('submenu', x + w - 20, y + h // 2)
         assert all((x, y) == (640, 10) for page, x, y in clicks if page == 'popup')
     finally:
         watchdog.cancel()

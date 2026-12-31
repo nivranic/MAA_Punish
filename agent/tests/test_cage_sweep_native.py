@@ -19,6 +19,7 @@ from maa.resource import Resource
 from maa.tasker import Tasker
 
 from action.basics.daily_progress import ADMIT_NODE, GUARD_POINTER
+from action.basics.Post_Stop import PostStop
 from test_support.native_lifecycle import stop_and_wait_idle
 
 
@@ -722,6 +723,7 @@ def run_native_cage(
     assert resource.set_cpu()
     assert resource.post_bundle(ROOT / "resource/base").wait().succeeded
     assert resource.register_custom_recognition("CageThreePassPage", Page())
+    assert resource.register_custom_action("PostStop", PostStop())
     assert resource.register_custom_action("CageThreePassAct", Act())
     assert controller.post_connection().wait().succeeded
     assert tasker.bind(resource, controller)
