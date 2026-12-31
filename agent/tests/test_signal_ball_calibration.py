@@ -228,3 +228,5 @@ def test_generated_map_is_reproducible_and_covers_all_elimination_actions():
     assert payload["node_zone_map"] == generated
     assert POINT_ZONE_MARGIN == 48
     assert all(generated[f"消球{slot}"] == "signal_zone" for slot in range(1, 9))
+    # 球数文本 ROI 横向覆盖宣叙妄响 HUD 后与闪避键相交，语义仍属信号球 HUD。
+    assert generated["_信号球数量"] == "signal_zone"
