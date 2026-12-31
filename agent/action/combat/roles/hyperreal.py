@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import time
 
+from action.combat.config.role_profile import profile_for
 from action.combat.core.role import BaseRole
 
 _CORE_NODE = "检查核心技能_超刻"
@@ -163,7 +164,9 @@ class Hyperreal(BaseRole):
         self.action.continuous_attack(_FARM_ATTACK_BURST, _FARM_ATTACK_INTERVAL_MS)
         # 超刻核心被动=任意三消后消红球 → profile 配置 ball_target=red /
         # target_first 在此生效（第二轮评审「死配置」项）
-        profile = self.profile
+        # 2026-12-30 真机取证（R01 通俗，21:51:48）：BaseRole 没有 self.profile，
+        # 超刻第一次进 farm 就抛 AttributeError → exit_reason=exception 杀任务。
+        profile = profile_for(self.cls_name)
         plan = self.action.plan_elimination(
             self.action.build_snapshot(),
             profile.ball_target,

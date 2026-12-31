@@ -24,6 +24,9 @@ POINT_ZONE_MARGIN = 48
 OFFSET_EXCLUDED_NODES = frozenset({"战斗中"})
 # 第 8 槽在参考框左侧，不能通过放大所有区域的容差影响其它节点归属。
 ACTION_ZONE_OVERRIDES = {f"消球{slot}": "signal_zone" for slot in range(1, 9)}
+# 球数文本 ROI 为覆盖宣叙妄响 HUD 已延伸到闪避键上方，纯几何重合会归到 dodge_zone；
+# 该文字属于信号球 HUD，布局偏移必须继续跟随 signal_zone。
+NODE_ZONE_OVERRIDES = {"_信号球数量": "signal_zone"}
 
 
 def expand_rect(rect: list[int], margin: int) -> list[int]:
@@ -245,6 +248,9 @@ def build_node_zone_map() -> dict[str, str]:
             continue
         if name in ACTION_ZONE_OVERRIDES:
             zone_map[name] = ACTION_ZONE_OVERRIDES[name]
+            continue
+        if name in NODE_ZONE_OVERRIDES:
+            zone_map[name] = NODE_ZONE_OVERRIDES[name]
             continue
         # 控制盘只收动作触点落在盘区的节点：不要把左侧其它识别 ROI 卷进来。
         point = extract_action_point(node)
