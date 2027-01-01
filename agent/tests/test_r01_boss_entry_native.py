@@ -118,6 +118,10 @@ def test_boss_node_targets_the_card_and_confirms_through_the_shared_chain():
     names = [item.removeprefix("[JumpBack]") for item in inner]
     assert names.count(CONFIRM) == 1
     assert f"[JumpBack]{CONFIRM}" in inner, "confirm branch must return to the main loop after the run"
+    # 2027-01-01 run 24：boss 链（战斗冲突处理 → 确认进入战斗冲突 → … → 内部_reco）走完若没有
+    # [JumpBack] 压栈，弹栈即空 → 任务在 boss 战后提前 Succeeded。boss 必须与 CONFIRM 同样带前缀。
+    assert names.count(BOSS) == 1
+    assert f"[JumpBack]{BOSS}" in inner, "boss chain must return to the main loop after the run"
     # 增益页「请选择一个增益效果」含「选择」会命中 底部确定_文字；确认分支必须排在增益/剧情之后。
     for earlier in ("剧情节点_宣叙妄响", "战斗冲突_宣叙妄响",
                     "选择增益_宣叙妄响", "选择增益替换_宣叙妄响"):
