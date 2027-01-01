@@ -681,6 +681,9 @@ def test_shared_battle_start_consumers_are_frozen():
         ("确认进入战斗冲突", "Roguelike_1/Roguelike_1.jsonc"),
         # R01 双队「作战部署」页先一键上阵填满两队，再交给共享 作战开始。
         ("作战部署_一键上阵_宣叙妄响", "Roguelike_1/Roguelike_1.jsonc"),
+        # 2027-01-01 R01 剧情页右下「准备战斗」：点完进编队，由共享 作战开始 闸承接开战
+        # （点击作战开始 max_hit 60，超时/阻塞走 作战启动_终止），与 确认进入战斗冲突 同路。
+        ("剧情按钮_宣叙妄响", "Roguelike_1/Roguelike_1.jsonc"),
         # Select_Role 是 main 的选人链（本次合并按 lead 决策保留：main 的
         # Phantom_Pain_Cage/War_Zone 引用它的 开战复位_扣次数，删掉会悬空）；
         # mine 的流程不经过这条链，这里只是登记它也是共享启动按钮的消费者。
