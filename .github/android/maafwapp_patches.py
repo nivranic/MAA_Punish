@@ -581,6 +581,54 @@ PATCHES += (
 )
 
 
+# 预览面换面竞态：项目重载（previewResolution 先空后回）会连着建两块 SurfaceView，
+# 先建那块晚一拍才销毁；它的 surfaceDestroyed 不能把后建那块刚接上的预览面解绑，
+# 否则预览从此一直是黑的，只能靠再进一次全屏预览换面才恢复。
+# 销毁回调带上被销毁的那块 Surface，只有当前上报过的那块才解绑。
+PATCHES += (
+    (
+        KOTLIN + "ui/components/MaaPreviewSurface.kt",
+        """    onSurfaceCreated: () -> Unit,
+    onSurfaceAvailable: (Surface) -> Unit,
+    onSurfaceDestroyed: () -> Unit,
+""",
+        """    onSurfaceCreated: () -> Unit,
+    onSurfaceAvailable: (Surface) -> Unit,
+    /** 传入刚销毁的那块 Surface：换面时旧面的销毁回调可能晚于新面的上报，得认得出是谁 */
+    onSurfaceDestroyed: (Surface) -> Unit,
+""",
+    ),
+    (
+        KOTLIN + "ui/components/MaaPreviewSurface.kt",
+        """                                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                    currentDestroyed()
+                                }
+""",
+        """                                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                    currentDestroyed(holder.surface)
+                                }
+""",
+    ),
+    (
+        KOTLIN + "ui/tasks/TasksPreviewSection.kt",
+        """                onSurfaceDestroyed = {
+                    lastSentSurface = null
+                    currentDestroyed()
+                },
+""",
+        """                onSurfaceDestroyed = { surface ->
+                    // 项目重载会连着建两块 SurfaceView，先建那块晚一拍才销毁：它的销毁回调
+                    // 不能把后建那块刚接上的预览面解绑，否则预览从此一直是黑的
+                    if (lastSentSurface === surface) {
+                        lastSentSurface = null
+                        currentDestroyed()
+                    }
+                },
+""",
+    ),
+)
+
+
 # GitHub 发布包下载改走 https://gh-proxy.com/（设置页开关；2026-12-01 真机实测 206/0.93s）
 _PATCH_GH_PROXY = (
     (

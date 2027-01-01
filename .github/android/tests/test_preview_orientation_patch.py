@@ -27,8 +27,11 @@ class PreviewOrientationPatchTest(unittest.TestCase):
     def patches(self):
         return [patch for patch in PATCHES if patch[0] == TARGET]
 
+    def orientation_patches(self):
+        return [patch for patch in self.patches() if OLD_RESTORE in patch[1]]
+
     def test_single_patch_replaces_unconditional_restore(self):
-        patches = self.patches()
+        patches = self.orientation_patches()
         self.assertEqual(1, len(patches))
         _, old, new = patches[0]
         self.assertIn(OLD_RESTORE, old)
@@ -45,7 +48,7 @@ class PreviewOrientationPatchTest(unittest.TestCase):
                     patched_text(ambiguous, path, old, new)
 
     def test_portrait_is_forced_before_direction_is_handed_back(self):
-        for _, _, new in self.patches():
+        for _, _, new in self.orientation_patches():
             body = new.index("onDispose {")
             portrait = new.index("target.requestedOrientation = restore.first", body)
             delayed_restore = new.index("postDelayed(", portrait)
